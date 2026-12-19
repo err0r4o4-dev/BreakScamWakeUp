@@ -1,0 +1,2130 @@
+openapi: 3.1.0
+info:
+  title: BreakScamWakeUp API
+  version: 0.1.0-draft
+  description: ฉบับร่าง ยังไม่มี server ที่ใช้งานได้
+servers:
+- url: http://localhost:8080
+  description: Local (วางแผนไว้)
+security:
+- userAuth: []
+tags:
+- name: Auth
+- name: Account
+- name: Consent
+- name: Protection
+- name: Contacts
+- name: Calls
+- name: Interventions
+- name: Realtime
+- name: Internal
+- name: System
+paths:
+  /v1/auth/otp:
+    post:
+      operationId: requestOtp
+      tags:
+      - Auth
+      summary: ขอรหัส 6 หลัก
+      description: ตอบเหมือนกันไม่ว่าเบอร์มีบัญชีหรือไม่
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequest'
+      responses:
+        '202':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpChallenge'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security: []
+  /v1/auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      tags:
+      - Auth
+      summary: ยืนยันรหัสและเข้าระบบ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerify'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security: []
+  /v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      tags:
+      - Auth
+      summary: เปลี่ยน token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security: []
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags:
+      - Auth
+      summary: ออกจากระบบ
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/me:
+    get:
+      operationId: getMe
+      tags:
+      - Account
+      summary: ดูบัญชี
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateMe
+      tags:
+      - Account
+      summary: แก้ชื่อ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPatch'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    delete:
+      operationId: deleteMe
+      tags:
+      - Account
+      summary: ขอลบบัญชี
+      description: ตอบ 409 ถ้ายังไม่ได้ปิดการโอนสาย
+      responses:
+        '202':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/devices:
+    post:
+      operationId: registerDevice
+      tags:
+      - Account
+      summary: ลงทะเบียนอุปกรณ์รับสาย
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceInput'
+      responses:
+        '201':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/devices/{deviceId}:
+    delete:
+      operationId: deleteDevice
+      tags:
+      - Account
+      summary: ลบอุปกรณ์
+      parameters:
+      - name: deviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/consents:
+    get:
+      operationId: listConsents
+      tags:
+      - Consent
+      summary: ดูความยินยอม
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    post:
+      operationId: grantConsent
+      tags:
+      - Consent
+      summary: ให้ความยินยอม
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentInput'
+      responses:
+        '201':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/consents/{consentId}/withdraw:
+    post:
+      operationId: withdrawConsent
+      tags:
+      - Consent
+      summary: ถอนความยินยอม
+      parameters:
+      - name: consentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/line:
+    get:
+      operationId: getLine
+      tags:
+      - Protection
+      summary: ดูการโอนสาย
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Line'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    put:
+      operationId: setLine
+      tags:
+      - Protection
+      summary: เลือกค่ายและรับเบอร์ปลายทาง
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LineInput'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Line'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/line/tests:
+    post:
+      operationId: startLineTest
+      tags:
+      - Protection
+      summary: เริ่มทดสอบโอนสาย
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LineTest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/line/tests/{testId}:
+    get:
+      operationId: getLineTest
+      tags:
+      - Protection
+      summary: ดูผลทดสอบ
+      parameters:
+      - name: testId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LineTest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/line/disable:
+    post:
+      operationId: confirmLineDisabled
+      tags:
+      - Protection
+      summary: แจ้งว่าปิดการโอนสายแล้ว
+      description: การปิดจริงทำที่ค่ายมือถือ API นี้เปลี่ยนเฉพาะสถานะในระบบ
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Line'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/protection:
+    get:
+      operationId: getProtection
+      tags:
+      - Protection
+      summary: ดูสถานะการป้องกัน
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Protection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateProtection
+      tags:
+      - Protection
+      summary: เปลี่ยนโหมดหรือการโทรอัตโนมัติ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProtectionPatch'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Protection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/protection/pause:
+    post:
+      operationId: pauseProtection
+      tags:
+      - Protection
+      summary: พักการวิเคราะห์
+      description: สายยังโอนเข้าแอปตามปกติ แต่ไม่วิเคราะห์
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseInput'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Protection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/protection/resume:
+    post:
+      operationId: resumeProtection
+      tags:
+      - Protection
+      summary: เปิดการวิเคราะห์อีกครั้ง
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Protection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/contacts:
+    get:
+      operationId: listContacts
+      tags:
+      - Contacts
+      summary: ดูคนที่ไว้ใจตามลำดับ
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    post:
+      operationId: createContact
+      tags:
+      - Contacts
+      summary: เพิ่มคนที่ไว้ใจ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInput'
+      responses:
+        '201':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/contacts/order:
+    put:
+      operationId: reorderContacts
+      tags:
+      - Contacts
+      summary: จัดลำดับการโทร
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactOrder'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/contacts/{contactId}:
+    patch:
+      operationId: updateContact
+      tags:
+      - Contacts
+      summary: แก้ไขคนที่ไว้ใจ
+      parameters:
+      - name: contactId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactPatch'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    delete:
+      operationId: deleteContact
+      tags:
+      - Contacts
+      summary: ลบคนที่ไว้ใจ
+      parameters:
+      - name: contactId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/contacts/{contactId}/test:
+    post:
+      operationId: testContact
+      tags:
+      - Contacts
+      summary: ทดสอบโทร
+      description: มีการโทรจริงและอาจมีค่าใช้จ่าย
+      parameters:
+      - name: contactId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/bypass-numbers:
+    get:
+      operationId: listBypassNumbers
+      tags:
+      - Contacts
+      summary: ดูเบอร์ที่ไม่ต้องวิเคราะห์
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bypass'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    post:
+      operationId: createBypassNumber
+      tags:
+      - Contacts
+      summary: เพิ่มเบอร์ที่ไม่ต้องวิเคราะห์
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BypassInput'
+      responses:
+        '201':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bypass'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/bypass-numbers/{bypassId}:
+    delete:
+      operationId: deleteBypassNumber
+      tags:
+      - Contacts
+      summary: ลบเบอร์ที่ไม่ต้องวิเคราะห์
+      parameters:
+      - name: bypassId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls:
+    get:
+      operationId: listCalls
+      tags:
+      - Calls
+      summary: ดูประวัติสาย
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: minRisk
+        in: query
+        schema:
+          $ref: '#/components/schemas/RiskLevel'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    delete:
+      operationId: deleteCallHistory
+      tags:
+      - Calls
+      summary: ลบประวัติทั้งหมด
+      description: ไม่ลบสายที่กำลังใช้งาน
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}:
+    get:
+      operationId: getCall
+      tags:
+      - Calls
+      summary: ดูรายละเอียดสาย
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    delete:
+      operationId: deleteCall
+      tags:
+      - Calls
+      summary: ลบรายการ
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/answer:
+    post:
+      operationId: answerCall
+      tags:
+      - Calls
+      summary: รับสาย
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomAccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/decline:
+    post:
+      operationId: declineCall
+      tags:
+      - Calls
+      summary: ปฏิเสธสาย
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/end:
+    post:
+      operationId: endCall
+      tags:
+      - Calls
+      summary: วางสาย
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/analysis/start:
+    post:
+      operationId: startAnalysis
+      tags:
+      - Calls
+      summary: เริ่มวิเคราะห์
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '202':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/analysis/stop:
+    post:
+      operationId: stopAnalysis
+      tags:
+      - Calls
+      summary: หยุดวิเคราะห์
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/alert-response:
+    post:
+      operationId: respondToAlert
+      tags:
+      - Calls
+      summary: ตอบสนองต่อคำเตือน
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertResponse'
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/feedback:
+    put:
+      operationId: setCallFeedback
+      tags:
+      - Calls
+      summary: บอกว่าเตือนถูกหรือผิด
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Feedback'
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Feedback'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/calls/{callId}/interventions:
+    post:
+      operationId: startIntervention
+      tags:
+      - Interventions
+      summary: ขอความช่วยเหลือทันที
+      description: แยกสายเดิมก่อน แล้วจึงโทรหาคนที่ไว้ใจ
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterventionInput'
+      responses:
+        '202':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intervention'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooMany'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/interventions/{interventionId}:
+    get:
+      operationId: getIntervention
+      tags:
+      - Interventions
+      summary: ดูสถานะการช่วยเหลือ
+      parameters:
+      - name: interventionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intervention'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/interventions/{interventionId}/call-now:
+    post:
+      operationId: callNow
+      tags:
+      - Interventions
+      summary: ข้ามการนับถอยหลัง
+      parameters:
+      - name: interventionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intervention'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/interventions/{interventionId}/cancel:
+    post:
+      operationId: cancelIntervention
+      tags:
+      - Interventions
+      summary: ยกเลิกก่อนเริ่มโทร
+      parameters:
+      - name: interventionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intervention'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /v1/events:
+    get:
+      operationId: connectEvents
+      tags:
+      - Realtime
+      summary: เปิด WebSocket รับเหตุการณ์
+      description: รูปแบบ event อยู่ใน ARCHITECTURE.md หัวข้อ 6
+      responses:
+        '101':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /internal/v1/calls/{callId}/assessments:
+    post:
+      operationId: submitAssessment
+      tags:
+      - Internal
+      summary: ส่งผลวิเคราะห์
+      description: ห้ามส่งข้อความบทสนทนา ผลที่ sequence ซ้ำหรือเก่ากว่าจะถูกทิ้ง
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentInput'
+      responses:
+        '202':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - workerAuth: []
+  /internal/v1/calls/{callId}/analysis-status:
+    put:
+      operationId: setAnalysisStatus
+      tags:
+      - Internal
+      summary: แจ้งสถานะ worker
+      parameters:
+      - name: callId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: UUID v7
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisStatusInput'
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - workerAuth: []
+  /internal/v1/webhooks/livekit:
+    post:
+      operationId: receiveLiveKitWebhook
+      tags:
+      - Internal
+      summary: รับเหตุการณ์จาก LiveKit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: รูปแบบตามเอกสาร LiveKit
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - livekitWebhook: []
+  /healthz:
+    get:
+      operationId: getLiveness
+      tags:
+      - System
+      summary: ตรวจว่า process ทำงาน
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security: []
+  /readyz:
+    get:
+      operationId: getReadiness
+      tags:
+      - System
+      summary: ตรวจว่าพร้อมรับงาน
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security: []
+components:
+  securitySchemes:
+    userAuth:
+      type: http
+      scheme: bearer
+    workerAuth:
+      type: http
+      scheme: bearer
+      description: token ภายในของ AI worker
+    livekitWebhook:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: token ที่ LiveKit ลงลายเซ็น ต้องตรวจคู่กับ hash ของ body
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+  responses:
+    Unauthorized:
+      description: ไม่ได้เข้าระบบหรือ token หมดอายุ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: ไม่พบ หรือไม่ใช่ข้อมูลของผู้ใช้
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: สถานะปัจจุบันทำรายการนี้ไม่ได้
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Invalid:
+      description: ข้อมูลไม่ถูกต้อง
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooMany:
+      description: ส่งคำขอบ่อยเกินไป
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: ยังไม่พร้อมใช้งาน
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unexpected:
+      description: ข้อผิดพลาดอื่น
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+      required:
+      - code
+      - message
+      - requestId
+    OtpRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+      required:
+      - phone
+    OtpChallenge:
+      type: object
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+          description: UUID v7
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - challengeId
+      - expiresAt
+    OtpVerify:
+      type: object
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+          description: UUID v7
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+      required:
+      - challengeId
+      - code
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+      required:
+      - refreshToken
+    Tokens:
+      type: object
+      additionalProperties: false
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - accessToken
+      - refreshToken
+      - expiresAt
+    User:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        displayName:
+          type:
+          - string
+          - 'null'
+        phoneMasked:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - displayName
+      - phoneMasked
+      - createdAt
+    UserPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+      required:
+      - displayName
+    DeviceInput:
+      type: object
+      additionalProperties: false
+      properties:
+        platform:
+          type: string
+          enum:
+          - android
+          - ios
+        pushToken:
+          type: string
+      required:
+      - platform
+      - pushToken
+    Device:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        platform:
+          type: string
+          enum:
+          - android
+          - ios
+        lastSeenAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - platform
+      - lastSeenAt
+    ConsentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        version:
+          type: string
+      required:
+      - purpose
+      - version
+    ConsentPurpose:
+      type: string
+      enum:
+      - call_analysis
+      - contact_notification
+      - model_training
+    Consent:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        version:
+          type: string
+        grantedAt:
+          type: string
+          format: date-time
+        withdrawnAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - purpose
+      - version
+      - grantedAt
+      - withdrawnAt
+    LineInput:
+      type: object
+      additionalProperties: false
+      properties:
+        carrier:
+          type: string
+          enum:
+          - ais
+          - 'true'
+          - dtac
+          - other
+      required:
+      - carrier
+    Line:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        carrier:
+          type: string
+          enum:
+          - ais
+          - 'true'
+          - dtac
+          - other
+        forwardingStatus:
+          type: string
+          enum:
+          - not_configured
+          - testing
+          - verified
+          - failed
+          - disabled
+        forwardToNumber:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+        enableCode:
+          type:
+          - string
+          - 'null'
+          description: null เมื่อยังไม่ยืนยันรหัสของค่าย
+        disableCode:
+          type:
+          - string
+          - 'null'
+        verifiedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - carrier
+      - forwardingStatus
+      - forwardToNumber
+      - enableCode
+      - disableCode
+      - verifiedAt
+    LineTest:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        status:
+          type: string
+          enum:
+          - pending
+          - succeeded
+          - failed
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - status
+      - expiresAt
+    Protection:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - setup_incomplete
+          - paused
+          - degraded
+        issues:
+          type: array
+          items:
+            type: string
+            enum:
+            - consent_missing
+            - forwarding_unverified
+            - push_unavailable
+            - app_offline
+            - analysis_unavailable
+            - no_trusted_contact
+        mode:
+          type: string
+          enum:
+          - automatic
+          - manual
+        autoCallEnabled:
+          type: boolean
+        pausedUntil:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - status
+      - issues
+      - mode
+      - autoCallEnabled
+      - pausedUntil
+    ProtectionPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum:
+          - automatic
+          - manual
+        autoCallEnabled:
+          type: boolean
+      minProperties: 1
+    PauseInput:
+      type: object
+      additionalProperties: false
+      properties:
+        until:
+          type: string
+          format: date-time
+      required:
+      - until
+    ContactInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        relationship:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+      required:
+      - name
+      - relationship
+      - phone
+    ContactPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        relationship:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+      minProperties: 1
+    Contact:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        name:
+          type: string
+        relationship:
+          type: string
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+        priority:
+          type: integer
+          minimum: 1
+        testedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - name
+      - relationship
+      - phone
+      - priority
+      - testedAt
+    ContactOrder:
+      type: object
+      additionalProperties: false
+      properties:
+        contactIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+            description: UUID v7
+          minItems: 1
+          uniqueItems: true
+      required:
+      - contactIds
+    BypassInput:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+      required:
+      - label
+      - phone
+    Bypass:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        label:
+          type: string
+        phone:
+          type: string
+          pattern: ^\+[1-9][0-9]{7,14}$
+          description: E.164
+      required:
+      - id
+      - label
+      - phone
+    RiskLevel:
+      type: string
+      enum:
+      - unknown
+      - low
+      - medium
+      - high
+      - critical
+    Tactic:
+      type: string
+      enum:
+      - impersonate_authority
+      - impersonate_relative
+      - fear
+      - urgency
+      - secrecy
+      - isolation
+      - trust_building
+      - money_request
+      - credential_request
+      - remote_access
+      - investment_offer
+    AnalysisStatus:
+      type: string
+      enum:
+      - 'off'
+      - starting
+      - active
+      - stopped
+      - unavailable
+    CallSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        callerPhone:
+          type:
+          - string
+          - 'null'
+          description: null เมื่อค่ายไม่ส่งเบอร์
+        callerLabel:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - ringing
+          - active
+          - isolated
+          - ended
+          - missed
+          - declined
+        analysisStatus:
+          $ref: '#/components/schemas/AnalysisStatus'
+        currentRisk:
+          $ref: '#/components/schemas/RiskLevel'
+        maxRisk:
+          $ref: '#/components/schemas/RiskLevel'
+        startedAt:
+          type: string
+          format: date-time
+        answeredAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - id
+      - callerPhone
+      - callerLabel
+      - status
+      - analysisStatus
+      - currentRisk
+      - maxRisk
+      - startedAt
+      - answeredAt
+      - endedAt
+    TimelineItem:
+      type: object
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum:
+          - ringing
+          - answered
+          - risk_changed
+          - intervention_changed
+          - ended
+        occurredAt:
+          type: string
+          format: date-time
+        risk:
+          anyOf:
+          - $ref: '#/components/schemas/RiskLevel'
+          - type: 'null'
+      required:
+      - type
+      - occurredAt
+      - risk
+    CallDetail:
+      type: object
+      required:
+      - call
+      - tactics
+      - timeline
+      - feedback
+      - activeInterventionId
+      additionalProperties: false
+      properties:
+        call:
+          $ref: '#/components/schemas/CallSummary'
+        tactics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tactic'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineItem'
+        feedback:
+          anyOf:
+          - $ref: '#/components/schemas/Feedback'
+          - type: 'null'
+        activeInterventionId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+    CallPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CallSummary'
+        nextCursor:
+          type:
+          - string
+          - 'null'
+      required:
+      - items
+      - nextCursor
+    RoomAccess:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+        token:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - url
+      - token
+      - expiresAt
+    AlertResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum:
+          - safe
+          - continue
+        riskSequence:
+          type: integer
+          minimum: 1
+      required:
+      - action
+      - riskSequence
+    Feedback:
+      type: object
+      additionalProperties: false
+      properties:
+        verdict:
+          type: string
+          enum:
+          - correct
+          - incorrect
+        harmReported:
+          type:
+          - boolean
+          - 'null'
+      required:
+      - verdict
+      - harmReported
+    Intervention:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID v7
+        callId:
+          type: string
+          format: uuid
+          description: UUID v7
+        trigger:
+          type: string
+          enum:
+          - user
+          - repeated_critical
+          - no_response
+        status:
+          type: string
+          enum:
+          - countdown
+          - isolating
+          - calling
+          - briefing
+          - connected
+          - completed
+          - cancelled
+          - failed
+        countdownEndsAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        currentContactId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attempt'
+      required:
+      - id
+      - callId
+      - trigger
+      - status
+      - countdownEndsAt
+      - currentContactId
+      - attempts
+    Attempt:
+      type: object
+      additionalProperties: false
+      properties:
+        contactId:
+          type: string
+          format: uuid
+          description: UUID v7
+        status:
+          type: string
+          enum:
+          - ringing
+          - accepted
+          - no_answer
+          - busy
+          - rejected
+          - failed
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - contactId
+      - status
+      - startedAt
+      - endedAt
+    InterventionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        contactId:
+          type: string
+          format: uuid
+          description: ไม่ส่ง = ใช้คนแรกตามลำดับ
+    AssessmentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        risk:
+          $ref: '#/components/schemas/RiskLevel'
+        tactics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tactic'
+          uniqueItems: true
+        model:
+          type: string
+        promptVersion:
+          type: string
+        latencyMs:
+          type: integer
+          minimum: 0
+      required:
+      - sequence
+      - risk
+      - tactics
+      - model
+      - promptVersion
+      - latencyMs
+    AnalysisStatusInput:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - unavailable
+      required:
+      - status
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+      required:
+      - status
