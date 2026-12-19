@@ -1,0 +1,28 @@
+# Local development only. Set LIVEKIT_API_KEY and LIVEKIT_API_SECRET first: see backend/README.md.
+name: breakscamwakeup
+services:
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    ports:
+      - "${LIVEKIT_BIND:-127.0.0.1}:7880:7880"
+      - "${LIVEKIT_BIND:-127.0.0.1}:7881:7881"
+      - "${LIVEKIT_BIND:-127.0.0.1}:7882:7882/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+          node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}
+        room:
+          # An old token must not reopen a finished call.
+          auto_create: false
+        keys:
+          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://host.docker.internal:8080/internal/v1/webhooks/livekit

@@ -1,0 +1,172 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"breakscamwakeup/backend/internal/calls"
+	"breakscamwakeup/backend/internal/rooms"
+
+	"github.com/google/uuid"
+	"github.com/livekit/protocol/auth"
+)
+
+const key, secret, userToken = "test-key", "test-secret-that-is-long-enough-000", "test-user-token"
+
+type noRooms struct{ *rooms.LiveKit }
+
+func (noRooms) Close(context.Context, string) error { return nil }
+
+func setup(t *testing.T) (http.Handler, *bytes.Buffer) {
+	t.Helper()
+	lk := rooms.New("http://127.0.0.1:1", "ws://public.test", key, secret)
+	logs := &bytes.Buffer{}
+	return New(Config{Calls: calls.NewService(noRooms{lk}, time.Now), UserID: uuid.New(), UserToken: userToken,
+		LiveKitKey: key, LiveKitSecret: secret, Log: slog.New(slog.NewTextHandler(logs, nil)),
+		Ready: func(context.Context) error { return errors.New("down") }}), logs
+}
+
+func do(h http.Handler, method, path, token, body string) (int, map[string]any) {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		r.Header.Set("Authorization", token)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+func sign(t *testing.T, secret, body string) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte(body))
+	token, err := auth.NewAccessToken(key, secret).SetValidFor(time.Minute).
+		SetSha256(base64.StdEncoding.EncodeToString(sum[:])).ToJWT()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
+const hook = "/internal/v1/webhooks/livekit"
+
+func event(name, room, identity string) string {
+	return `{"event":"` + name + `","room":{"name":"` + room + `"},"participant":{"sid":"PA_1","identity":"` + identity +
+		`","attributes":{"sip.phoneNumber":"+66000000000"}}}`
+}
+
+func TestCallFlow(t *testing.T) {
+	h, logs := setup(t)
+	bearer := "Bearer " + userToken
+	body := event("participant_joined", "call-a", "caller")
+	for range 2 { // LiveKit may deliver an event twice
+		if code, _ := do(h, "POST", hook, sign(t, secret, body), body); code != 204 {
+			t.Fatal(code)
+		}
+	}
+	_, out := do(h, "GET", "/v1/calls", bearer, "")
+	items := out["items"].([]any)
+	if len(items) != 1 {
+		t.Fatal(items)
+	}
+	call := items[0].(map[string]any)
+	if call["status"] != "ringing" || call["callerPhone"] != "+66000000000" || call["analysisStatus"] != "off" || call["maxRisk"] != "unknown" {
+		t.Fatal(call)
+	}
+	path := "/v1/calls/" + call["id"].(string)
+
+	code, access := do(h, "POST", path+"/answer", bearer, "")
+	if code != 200 || access["url"] != "ws://public.test" {
+		t.Fatal(code, access)
+	}
+	v, err := auth.ParseAPIToken(access["token"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, claims, err := v.Verify(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := claims.Video
+	if !g.RoomJoin || g.Room != "call-a" || g.RoomAdmin || g.RoomCreate || g.RoomList || g.GetCanPublishData() ||
+		len(g.CanPublishSources) != 1 || g.CanPublishSources[0] != "microphone" {
+		t.Fatalf("token grants too much: %+v", g)
+	}
+	if code, _ := do(h, "POST", path+"/decline", bearer, ""); code != 409 {
+		t.Fatal("decline after answer", code)
+	}
+	if code, _ := do(h, "POST", path+"/end", bearer, ""); code != 204 {
+		t.Fatal("end", code)
+	}
+	if code, out := do(h, "GET", path, bearer, ""); code != 200 || out["call"].(map[string]any)["status"] != "ended" {
+		t.Fatal(code, out)
+	}
+	if code, _ := do(h, "POST", path+"/answer", bearer, ""); code != 409 {
+		t.Fatal("answer after end", code)
+	}
+	for _, private := range []string{"+66000000000", userToken, access["token"].(string)} {
+		if strings.Contains(logs.String(), private) {
+			t.Fatal("private data in logs")
+		}
+	}
+}
+
+func TestUserAuth(t *testing.T) {
+	h, _ := setup(t)
+	for _, token := range []string{"", userToken, "Bearer ", "Bearer wrong", "Bearer " + userToken + "x"} {
+		code, out := do(h, "GET", "/v1/calls", token, "")
+		if code != 401 || out["code"] != "unauthorized" || out["requestId"] == "" {
+			t.Fatal(token, code, out)
+		}
+	}
+	for _, id := range []string{"not-a-uuid", uuid.NewString()} {
+		if code, _ := do(h, "GET", "/v1/calls/"+id, "Bearer "+userToken, ""); code != 404 {
+			t.Fatal(id, code)
+		}
+	}
+}
+
+func TestWebhookIsVerified(t *testing.T) {
+	h, _ := setup(t)
+	body := event("participant_joined", "call-a", "caller")
+	for name, token := range map[string]string{
+		"missing": "", "wrong secret": sign(t, "another-secret-that-is-long-enough", body), "other body": sign(t, secret, "{}"),
+	} {
+		if code, _ := do(h, "POST", hook, token, body); code != 401 {
+			t.Fatal(name, code)
+		}
+	}
+	if code, _ := do(h, "POST", hook, sign(t, secret, "{bad"), "{bad"); code != 422 {
+		t.Fatal("bad body", code)
+	}
+	// Other participants and unrelated rooms never start a call.
+	for _, body := range []string{event("participant_joined", "call-a", "someone"), event("participant_joined", "other", "caller")} {
+		if code, _ := do(h, "POST", hook, sign(t, secret, body), body); code != 204 {
+			t.Fatal(code)
+		}
+	}
+	if _, out := do(h, "GET", "/v1/calls", "Bearer "+userToken, ""); len(out["items"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+}
+
+func TestHealth(t *testing.T) {
+	h, _ := setup(t)
+	if code, out := do(h, "GET", "/healthz", "", ""); code != 200 || out["status"] != "ok" {
+		t.Fatal(code, out)
+	}
+	if code, out := do(h, "GET", "/readyz", "", ""); code != 503 || out["code"] != "unavailable" {
+		t.Fatal(code, out)
+	}
+}

@@ -1,6 +1,6 @@
 # System Architecture
 
-> ฉบับร่าง ยังไม่มีการ implement
+> ฉบับร่าง มีเฉพาะ backend ส่วนรับสาย, LiveKit ในเครื่อง ([วิธีรัน](../backend/README.md)) และแอปส่วนรับสาย ([วิธีรัน](../mobile/README.md)) ส่วนอื่นยังไม่ implement
 
 ## 1. ภาพรวม
 

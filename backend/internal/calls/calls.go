@@ -1,0 +1,259 @@
+// Package calls owns the state of calls in progress. It keeps no history (docs/adr/0004).
+package calls
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type Status string
+
+const (
+	Ringing  Status = "ringing"
+	Active   Status = "active"
+	Ended    Status = "ended"
+	Missed   Status = "missed"
+	Declined Status = "declined"
+)
+
+const (
+	// RingTimeout is how long a call may ring before it counts as missed.
+	RingTimeout = 45 * time.Second
+	// Retention is how long a finished call may stay in memory (docs/adr/0004).
+	Retention = time.Hour
+)
+
+var (
+	ErrNotFound = errors.New("call not found")
+	ErrConflict = errors.New("call state does not allow this")
+)
+
+type Call struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Room        string
+	CallerPhone *string
+	Status      Status
+	StartedAt   time.Time
+	AnsweredAt  *time.Time
+	EndedAt     *time.Time
+
+	callerSID string
+	roomOpen  bool
+}
+
+func (c *Call) finished() bool { return c.Status != Ringing && c.Status != Active }
+
+// Access lets one participant join one room.
+type Access struct {
+	URL       string
+	Token     string
+	ExpiresAt time.Time
+}
+
+// Rooms is the media provider. Close must succeed when the room is already gone.
+type Rooms interface {
+	Access(room string, user uuid.UUID) (Access, error)
+	Close(ctx context.Context, room string) error
+}
+
+type Service struct {
+	rooms Rooms
+	now   func() time.Time
+
+	mu     sync.Mutex
+	byID   map[uuid.UUID]*Call
+	byRoom map[string]*Call
+}
+
+func NewService(rooms Rooms, now func() time.Time) *Service {
+	return &Service{rooms: rooms, now: now, byID: map[uuid.UUID]*Call{}, byRoom: map[string]*Call{}}
+}
+
+// CallerJoined starts ringing. Repeated events for one room never create a second call.
+func (s *Service) CallerJoined(owner uuid.UUID, room, callerSID string, phone *string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.byRoom[room]; c != nil {
+		if !c.finished() {
+			c.callerSID = callerSID // the caller reconnected
+		}
+		return nil
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	c := &Call{ID: id, UserID: owner, Room: room, CallerPhone: phone, Status: Ringing,
+		StartedAt: s.now(), callerSID: callerSID, roomOpen: true}
+	s.byID[id], s.byRoom[room] = c, c
+	return nil
+}
+
+// CallerLeft finishes the call, unless the event is about a connection the caller already replaced.
+func (s *Service) CallerLeft(ctx context.Context, room, callerSID string) error {
+	s.mu.Lock()
+	c := s.byRoom[room]
+	if c == nil || c.callerSID != callerSID {
+		s.mu.Unlock()
+		return nil
+	}
+	s.hangUp(c)
+	s.mu.Unlock()
+	return s.closeRoom(ctx, c)
+}
+
+// RoomClosed records that the provider ended the room itself.
+func (s *Service) RoomClosed(room string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.byRoom[room]; c != nil {
+		s.hangUp(c)
+		c.roomOpen = false
+	}
+}
+
+func (s *Service) List(user uuid.UUID) []Call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Call{}
+	for _, c := range s.byID {
+		if c.UserID == user && !c.finished() {
+			out = append(out, *c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID.String() < out[j].ID.String() })
+	return out
+}
+
+func (s *Service) Get(user, id uuid.UUID) (Call, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.owned(user, id)
+	if err != nil {
+		return Call{}, err
+	}
+	return *c, nil
+}
+
+// Answer may be repeated while the call is active, so an app can rejoin after losing its connection.
+func (s *Service) Answer(user, id uuid.UUID) (Access, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.owned(user, id)
+	if err != nil {
+		return Access{}, err
+	}
+	if c.finished() {
+		return Access{}, ErrConflict
+	}
+	access, err := s.rooms.Access(c.Room, user)
+	if err != nil {
+		return Access{}, err
+	}
+	if c.Status == Ringing {
+		now := s.now()
+		c.Status, c.AnsweredAt = Active, &now
+	}
+	return access, nil
+}
+
+func (s *Service) Decline(ctx context.Context, user, id uuid.UUID) error {
+	s.mu.Lock()
+	c, err := s.owned(user, id)
+	if err == nil && c.Status != Ringing && c.Status != Declined {
+		err = ErrConflict
+	}
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.finish(c, Declined)
+	s.mu.Unlock()
+	return s.closeRoom(ctx, c)
+}
+
+func (s *Service) End(ctx context.Context, user, id uuid.UUID) error {
+	s.mu.Lock()
+	c, err := s.owned(user, id)
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.finish(c, Ended)
+	s.mu.Unlock()
+	return s.closeRoom(ctx, c)
+}
+
+// Sweep times out unanswered calls, retries rooms that failed to close, and deletes old calls.
+func (s *Service) Sweep(ctx context.Context) error {
+	now := s.now()
+	var open []*Call
+	s.mu.Lock()
+	for id, c := range s.byID {
+		if c.Status == Ringing && now.Sub(c.StartedAt) >= RingTimeout {
+			s.finish(c, Missed)
+		}
+		if !c.finished() {
+			continue
+		}
+		if c.roomOpen {
+			open = append(open, c)
+		}
+		if now.Sub(*c.EndedAt) >= Retention {
+			delete(s.byID, id)
+			delete(s.byRoom, c.Room)
+		}
+	}
+	s.mu.Unlock()
+	var errs []error
+	for _, c := range open {
+		errs = append(errs, s.closeRoom(ctx, c))
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) owned(user, id uuid.UUID) (*Call, error) {
+	if c := s.byID[id]; c != nil && c.UserID == user {
+		return c, nil
+	}
+	return nil, ErrNotFound
+}
+
+func (s *Service) hangUp(c *Call) {
+	if c.Status == Ringing {
+		s.finish(c, Missed)
+	} else {
+		s.finish(c, Ended)
+	}
+}
+
+// finish keeps the first final state, so late or repeated events cannot rewrite it.
+func (s *Service) finish(c *Call, status Status) {
+	if !c.finished() {
+		now := s.now()
+		c.Status, c.EndedAt = status, &now
+	}
+}
+
+// closeRoom disconnects everyone. A failure leaves roomOpen set, so a repeat or Sweep tries again.
+func (s *Service) closeRoom(ctx context.Context, c *Call) error {
+	s.mu.Lock()
+	open := c.roomOpen
+	s.mu.Unlock()
+	if !open {
+		return nil
+	}
+	if err := s.rooms.Close(ctx, c.Room); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	c.roomOpen = false
+	s.mu.Unlock()
+	return nil
+}

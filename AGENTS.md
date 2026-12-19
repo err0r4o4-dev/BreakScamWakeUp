@@ -4,7 +4,7 @@
 
 - Build a mobile app that analyzes forwarded phone calls in real time, warns the user about likely scams, and connects the user to a trusted contact.
 - The first version covers phone calls only. Do not add LINE, Messenger, WhatsApp, or video support unless the user approves a scope change.
-- The repository contains documents and the Phase 1 detection benchmark only. Do not describe a planned component as implemented.
+- The repository contains documents, the Phase 1 detection benchmark, and the Phase 2 call backend and Android app for local development. Do not describe a planned component as implemented.
 - Keep changes focused on the current task. Do not add speculative features.
 
 ## Development Workflow
@@ -36,16 +36,16 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 
 ## Project Structure
 
-Only `docs/` and `ai-worker/benchmark/` exist today. Create the other directories when their phase starts.
+Create the directories marked planned when their phase starts.
 
 - `docs/`: product, architecture, API, security, and design documents.
 - `docs/openapi.yaml`: source of truth for the HTTP API.
 - `docs/adr/`: architecture decision records.
-- `mobile/` (planned): Flutter app.
-- `backend/` (planned): Go API, call control, and risk policy.
+- `mobile/`: Flutter app, Android only, with the incoming-call and in-call screens. Read `mobile/README.md` before running it.
+- `backend/`: Go API and call control. The risk policy is planned. Read `backend/README.md` before running it.
 - `ai-worker/benchmark/`: synthetic conversations and the offline scoring script. Never use the `test` split to tune prompts.
 - `ai-worker/` (planned): Python speech-to-text and analysis worker.
-- `infra/` (planned): local Docker Compose and deployment files.
+- `infra/compose.yaml`: local LiveKit server. Deployment files are planned.
 
 ## Backend and AI Rules
 
@@ -99,7 +99,27 @@ cd ai-worker/benchmark
 python -m unittest
 ```
 
-No build or lint commands exist yet. Add the real commands here when each component is created.
+Run the backend checks after changing `backend/`:
+
+```powershell
+cd backend
+gofmt -l .
+go vet ./...
+go test ./...
+```
+
+Also run `go test -tags integration -count=1 ./integration/` after changing call flow, LiveKit access, or `infra/compose.yaml`. It needs the local LiveKit server described in `backend/README.md`.
+
+Run the mobile checks after changing `mobile/`:
+
+```powershell
+cd mobile
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+```
+
+No AI worker commands exist yet. Add the real commands here when each component is created.
 
 - Check document links and parse `docs/openapi.yaml` after editing them.
 - Do not report a check as passed unless it was run.

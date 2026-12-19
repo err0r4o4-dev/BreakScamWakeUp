@@ -1,0 +1,258 @@
+// Package httpapi serves the call operations of docs/openapi.yaml.
+package httpapi
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"breakscamwakeup/backend/internal/calls"
+	"breakscamwakeup/backend/internal/rooms"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/livekit/protocol/auth"
+	"github.com/livekit/protocol/livekit"
+	"github.com/livekit/protocol/webhook"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+const maxWebhookBytes = 1 << 20
+
+type Config struct {
+	Calls *calls.Service
+	// UserID and UserToken stand in for real sign-in during development.
+	UserID                    uuid.UUID
+	UserToken                 string
+	LiveKitKey, LiveKitSecret string
+	Ready                     func(context.Context) error
+	Log                       *slog.Logger
+}
+
+type requestIDKey struct{}
+
+type api struct{ Config }
+
+func New(cfg Config) http.Handler {
+	a := &api{cfg}
+	r := chi.NewRouter()
+	r.Use(a.observe)
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) { fail(w, r, http.StatusNotFound) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { fail(w, r, http.StatusMethodNotAllowed) })
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { health(w, http.StatusOK) })
+	r.Get("/readyz", a.ready)
+	r.Post("/internal/v1/webhooks/livekit", a.liveKitWebhook)
+	r.Route("/v1/calls", func(r chi.Router) {
+		r.Use(a.requireUser)
+		r.Get("/", a.list)
+		r.Get("/{callId}", a.withCall(a.get))
+		r.Post("/{callId}/answer", a.withCall(a.answer))
+		r.Post("/{callId}/decline", a.withCall(a.decline))
+		r.Post("/{callId}/end", a.withCall(a.end))
+	})
+	return r
+}
+
+// observe logs the route pattern only: no query, body, phone number, or token.
+func (a *api) observe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, start := uuid.NewString(), time.Now()
+		r = r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id))
+		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			if p := recover(); p != nil {
+				a.Log.Error("panic", "requestId", id)
+				fail(rec, r, http.StatusInternalServerError)
+			}
+			a.Log.Info("request", "requestId", id, "method", r.Method,
+				"route", chi.RouteContext(r.Context()).RoutePattern(), "status", rec.status, "ms", time.Since(start).Milliseconds())
+		}()
+		next.ServeHTTP(rec, r)
+	})
+}
+
+type recorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *recorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (a *api) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || a.UserToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(a.UserToken)) != 1 {
+			fail(w, r, http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *api) withCall(h func(http.ResponseWriter, *http.Request, uuid.UUID) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(chi.URLParam(r, "callId"))
+		if err != nil {
+			err = calls.ErrNotFound
+		} else {
+			err = h(w, r, id)
+		}
+		switch {
+		case err == nil:
+		case errors.Is(err, calls.ErrNotFound):
+			fail(w, r, http.StatusNotFound)
+		case errors.Is(err, calls.ErrConflict):
+			fail(w, r, http.StatusConflict)
+		default:
+			a.unexpected(w, r, err)
+		}
+	}
+}
+
+func (a *api) list(w http.ResponseWriter, _ *http.Request) {
+	items := []callSummary{}
+	for _, c := range a.Calls.List(a.UserID) {
+		items = append(items, summary(c))
+	}
+	write(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
+	c, err := a.Calls.Get(a.UserID, id)
+	if err == nil {
+		write(w, http.StatusOK, map[string]any{"call": summary(c), "tactics": []string{}, "activeInterventionId": nil})
+	}
+	return err
+}
+
+func (a *api) answer(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
+	access, err := a.Calls.Answer(a.UserID, id)
+	if err == nil {
+		w.Header().Set("Cache-Control", "no-store")
+		write(w, http.StatusOK, map[string]any{"url": access.URL, "token": access.Token, "expiresAt": access.ExpiresAt.UTC()})
+	}
+	return err
+}
+
+func (a *api) decline(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	return noContent(w, a.Calls.Decline(r.Context(), a.UserID, id))
+}
+
+func (a *api) end(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	return noContent(w, a.Calls.End(r.Context(), a.UserID, id))
+}
+
+func noContent(w http.ResponseWriter, err error) error {
+	if err == nil {
+		w.WriteHeader(http.StatusNoContent)
+	}
+	return err
+}
+
+func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxWebhookBytes)
+	body, err := webhook.Receive(r, auth.NewSimpleKeyProvider(a.LiveKitKey, a.LiveKitSecret))
+	if err != nil {
+		fail(w, r, http.StatusUnauthorized)
+		return
+	}
+	var event livekit.WebhookEvent
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, &event); err != nil {
+		fail(w, r, http.StatusUnprocessableEntity)
+		return
+	}
+	room, who := event.GetRoom().GetName(), event.GetParticipant()
+	fromCaller := who.GetIdentity() == rooms.CallerIdentity
+	switch {
+	case !strings.HasPrefix(room, rooms.CallPrefix):
+	case event.Event == webhook.EventParticipantJoined && fromCaller:
+		var phone *string
+		if p := who.GetAttributes()[livekit.AttrSIPPhoneNumber]; p != "" {
+			phone = &p
+		}
+		err = a.Calls.CallerJoined(a.UserID, room, who.GetSid(), phone)
+	case event.Event == webhook.EventParticipantLeft && fromCaller:
+		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid())
+	case event.Event == webhook.EventRoomFinished:
+		a.Calls.RoomClosed(room)
+	}
+	if err != nil {
+		a.unexpected(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := a.Ready(ctx); err != nil {
+		fail(w, r, http.StatusServiceUnavailable)
+		return
+	}
+	health(w, http.StatusOK)
+}
+
+type callSummary struct {
+	ID             uuid.UUID    `json:"id"`
+	CallerPhone    *string      `json:"callerPhone"`
+	CallerLabel    *string      `json:"callerLabel"`
+	Status         calls.Status `json:"status"`
+	AnalysisStatus string       `json:"analysisStatus"`
+	CurrentRisk    string       `json:"currentRisk"`
+	MaxRisk        string       `json:"maxRisk"`
+	StartedAt      time.Time    `json:"startedAt"`
+	AnsweredAt     *time.Time   `json:"answeredAt"`
+	EndedAt        *time.Time   `json:"endedAt"`
+}
+
+// summary reports analysis as off and risk as unknown, because no analysis exists yet.
+func summary(c calls.Call) callSummary {
+	return callSummary{ID: c.ID, CallerPhone: c.CallerPhone, Status: c.Status, AnalysisStatus: "off",
+		CurrentRisk: "unknown", MaxRisk: "unknown", StartedAt: c.StartedAt.UTC(),
+		AnsweredAt: utc(c.AnsweredAt), EndedAt: utc(c.EndedAt)}
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+func (a *api) unexpected(w http.ResponseWriter, r *http.Request, err error) {
+	a.Log.Error("request failed", "requestId", r.Context().Value(requestIDKey{}), "error", err)
+	fail(w, r, http.StatusInternalServerError)
+}
+
+var problems = map[int][2]string{
+	http.StatusUnauthorized:        {"unauthorized", "กรุณาเข้าสู่ระบบ"},
+	http.StatusNotFound:            {"not_found", "ไม่พบข้อมูล"},
+	http.StatusMethodNotAllowed:    {"method_not_allowed", "ทำรายการนี้ไม่ได้"},
+	http.StatusConflict:            {"conflict", "สถานะสายตอนนี้ทำรายการนี้ไม่ได้"},
+	http.StatusUnprocessableEntity: {"invalid", "ข้อมูลไม่ถูกต้อง"},
+	http.StatusInternalServerError: {"internal", "ระบบขัดข้อง กรุณาลองใหม่"},
+	http.StatusServiceUnavailable:  {"unavailable", "ยังไม่พร้อมใช้งาน"},
+}
+
+func fail(w http.ResponseWriter, r *http.Request, status int) {
+	id, _ := r.Context().Value(requestIDKey{}).(string)
+	write(w, status, map[string]string{"code": problems[status][0], "message": problems[status][1], "requestId": id})
+}
+
+func health(w http.ResponseWriter, status int) { write(w, status, map[string]string{"status": "ok"}) }
+
+func write(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

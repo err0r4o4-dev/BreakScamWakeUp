@@ -1,0 +1,32 @@
+name: breakscamwakeup
+description: "BreakScamWakeUp app."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  livekit_client: ^2.15.0
+  lucide_icons_flutter: ^4.0.5
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: IBM Plex Sans Thai
+      fonts:
+        - asset: assets/fonts/IBMPlexSansThai-Regular.ttf
+        - asset: assets/fonts/IBMPlexSansThai-SemiBold.ttf
+          weight: 600

@@ -2,10 +2,10 @@ openapi: 3.1.0
 info:
   title: BreakScamWakeUp API
   version: 0.1.0-draft
-  description: ฉบับร่าง ยังไม่มี server ที่ใช้งานได้
+  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น analysis, alert-response, feedback, interventions), webhook ของ LiveKit, /healthz และ /readyz
 servers:
 - url: http://localhost:8080
-  description: Local (วางแผนไว้)
+  description: Local
 security:
 - userAuth: []
 tags:

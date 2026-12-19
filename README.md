@@ -4,7 +4,7 @@
 
 **Detect. Intervene. Protect.**
 
-> **สถานะ:** Phase 0 (Planning & Design) ยังไม่จบ และเริ่ม Phase 1 แล้ว มีเฉพาะชุดทดสอบการตรวจจับที่รันได้ ยังไม่มีแอปหรือ backend เอกสารทั้งหมดเป็นฉบับร่าง
+> **สถานะ:** กำลังทำ Phase 2 โดย Phase 0 และ 1 ยังมีงานค้าง มีชุดทดสอบการตรวจจับ และมี backend กับแอป Android สำหรับรับสายทดสอบในเครื่อง ยังใช้กับสายจริงไม่ได้
 
 ## ทำงานอย่างไร
 
@@ -50,5 +50,7 @@
 | [docs/PLANS.md](docs/PLANS.md) | แผนพัฒนา |
 | [ai-worker/benchmark/README.md](ai-worker/benchmark/README.md) | ชุดบทสนทนาจำลองและวิธีวัดผล |
 | [docs/adr/](docs/adr/) | เหตุผลของการตัดสินใจหลัก |
+| [backend/README.md](backend/README.md) | วิธีรันและทดสอบ backend |
+| [mobile/README.md](mobile/README.md) | วิธีรันและทดสอบแอป |
 | [TODO.md](TODO.md) | งานปัจจุบัน |
 
