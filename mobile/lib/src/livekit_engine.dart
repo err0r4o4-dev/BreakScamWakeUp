@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import 'audio_room.dart';
@@ -13,11 +14,12 @@ class LiveKitEngine implements AudioEngine {
       ..on<RoomResumingEvent>((_) => callbacks.onReconnecting(true))
       ..on<RoomReconnectedEvent>((_) => callbacks.onReconnecting(false))
       ..on<RoomDisconnectedEvent>((event) {
-        if (_published && !_leaving) {
-          callbacks.onDisconnected(replaced: event.reason == DisconnectReason.duplicateIdentity);
-        }
+        final replaced = event.reason == DisconnectReason.duplicateIdentity;
+        if ((_published || replaced) && !_leaving) callbacks.onDisconnected(replaced: replaced);
       });
   }
+
+  static const _sdk = MethodChannel('livekit_client');
 
   final _room = Room();
   late final _listener = _room.createListener();
@@ -53,7 +55,17 @@ class LiveKitEngine implements AudioEngine {
   Future<void> setSpeaker(bool value) => AudioManager.instance.setSpeakerOutputPreferred(value);
 
   @override
-  Future<void> stopMicrophone() async => _microphone?.stop();
+  Future<void> stopMicrophone() async {
+    final microphone = _microphone;
+    if (microphone == null) return;
+    try {
+      await microphone.stop();
+    } finally {
+      // Publishing starts the Android recorder before anything that would stop it exists, and the SDK offers no
+      // public way to stop it. Without this, hanging up at that moment leaves the microphone recording.
+      await _sdk.invokeMethod<void>('stopLocalRecording', const <String, Object?>{});
+    }
+  }
 
   @override
   Future<void> leave() {

@@ -120,6 +120,20 @@ void main() {
     expect(engine.audible, isTrue);
   });
 
+  for (final startMuted in [true, false]) {
+    test('an unmute while publishing is heard, ${startMuted ? 'joined muted' : 'muted meanwhile'}', () async {
+      if (startMuted) await room.setMuted(true);
+      await room.prepare();
+      final gate = engine.gates['publish'] = Completer();
+      final joining = room.connect(access);
+      await pumpEventQueue();
+      final taps = [if (!startMuted) room.setMuted(true), room.setMuted(false)];
+      gate.complete();
+      await Future.wait([joining, ...taps]);
+      expect((engine.audible, engine.toldMuted), (true, false));
+    });
+  }
+
   test('a mute while joining is kept', () async {
     await room.prepare();
     final gate = engine.gates['join'] = Completer();

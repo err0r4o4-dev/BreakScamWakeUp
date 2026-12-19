@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
+	"github.com/livekit/protocol/livekit"
 )
 
 const key, secret, userToken = "test-key", "test-secret-that-is-long-enough-000", "test-user-token"
@@ -97,7 +98,16 @@ func TestCallFlow(t *testing.T) {
 		}
 	}
 
-	code, access := do(h, "POST", path+"/answer", bearer, "")
+	r := httptest.NewRequest("POST", path+"/answer", nil)
+	r.Header.Set("Authorization", bearer)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	var access map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &access)
+	code := w.Code
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("a room token may be cached")
+	}
 	if code != 200 || access["url"] != "ws://public.test" {
 		t.Fatal(code, access)
 	}
@@ -197,5 +207,15 @@ func TestHealth(t *testing.T) {
 	}
 	if code, out := do(h, "GET", "/readyz", "", ""); code != 503 || out["code"] != "unavailable" {
 		t.Fatal(code, out)
+	}
+}
+
+func TestJoinedAt(t *testing.T) {
+	at := time.UnixMilli(1797712389298)
+	if got := joinedAt(&livekit.ParticipantInfo{JoinedAt: at.Unix(), JoinedAtMs: at.UnixMilli()}); !got.Equal(at) {
+		t.Fatal(got)
+	}
+	if got := joinedAt(&livekit.ParticipantInfo{JoinedAt: at.Unix()}); got.Unix() != at.Unix() {
+		t.Fatal(got)
 	}
 }

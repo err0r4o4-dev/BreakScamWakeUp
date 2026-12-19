@@ -193,6 +193,24 @@ func TestCall(t *testing.T) {
 		caller.disconnected(t)
 		waitStatus(t, path, "declined")
 	})
+	t.Run("caller reconnects", func(t *testing.T) {
+		access, err := lk.OpenAsCaller(context.Background(), rooms.CallPrefix+uuid.NewString())
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := join(t, access.URL, access.Token, "caller-audio")
+		path := waitRinging(t)
+		_, a := request(t, "POST", path+"/answer")
+		user := join(t, a["url"].(string), a["token"].(string), "user-audio")
+		caller := join(t, access.URL, access.Token, "caller-again")
+		old.disconnected(t)
+		user.hears(t, "caller-again")
+		time.Sleep(time.Second) // let late events arrive
+		waitStatus(t, path, "active")
+		caller.room.Disconnect()
+		waitStatus(t, path, "ended")
+		user.disconnected(t)
+	})
 	t.Run("caller hangs up", func(t *testing.T) {
 		caller := call(t)
 		path := waitRinging(t)

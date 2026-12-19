@@ -45,7 +45,8 @@ class FakeRoom implements AudioRoom {
   FakeRoom(this.callbacks);
 
   final AudioRoomCallbacks callbacks;
-  Object? prepareError, connectError;
+  Object? prepareError, connectError, mutedError, speakerError;
+  Completer<void>? closeGate, connectGate;
   bool prepared = false, connected = false, closed = false, muted = false, speaker = false;
 
   @override
@@ -56,16 +57,26 @@ class FakeRoom implements AudioRoom {
 
   @override
   Future<void> connect(RoomAccess access) async {
+    await connectGate?.future;
     if (connectError case final e?) throw e;
     connected = true;
   }
 
   @override
-  Future<void> setMuted(bool value) async => muted = value;
+  Future<void> setMuted(bool value) async {
+    muted = value;
+    if (mutedError case final e? when !value && connected) throw e;
+  }
 
   @override
-  Future<void> setSpeaker(bool value) async => speaker = value;
+  Future<void> setSpeaker(bool value) async {
+    if (speakerError case final e?) throw e;
+    speaker = value;
+  }
 
   @override
-  Future<void> close() async => closed = true;
+  Future<void> close() async {
+    closed = true;
+    await closeGate?.future;
+  }
 }

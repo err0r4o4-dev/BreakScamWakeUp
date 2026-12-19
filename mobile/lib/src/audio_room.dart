@@ -8,7 +8,7 @@ class AudioRoomCallbacks {
   final void Function(bool reconnecting) onReconnecting;
 
   /// The room is gone and will not come back by itself. Not called after [AudioRoom.close].
-  /// [replaced] means the user joined the same call on another device.
+  /// [replaced] means the user joined the same call on another device. That is reported even while joining.
   final void Function({required bool replaced}) onDisconnected;
 }
 
@@ -67,7 +67,7 @@ class SafeAudioRoom implements AudioRoom {
     _engine.setVoice(!_muted); // before anything is sent
     await _engine.publish();
     _checkOpen();
-    await _engine.setMuted(_muted);
+    await _applyMute();
     if (!_engine.connected) throw StateError('the room closed while joining');
   });
 
@@ -77,7 +77,13 @@ class SafeAudioRoom implements AudioRoom {
     _muted = value;
     if (value) _engine.setVoice(false); // do not wait for earlier work
     // Hanging up meanwhile is not a failure.
-    return _run(() => _engine.setMuted(_muted)).catchError((_) {}, test: (_) => _closing != null);
+    return _run(_applyMute).catchError((_) {}, test: (_) => _closing != null);
+  }
+
+  Future<void> _applyMute() async {
+    await _engine.setMuted(_muted);
+    // The SDK skips a change it believes is already in place, so set the voice itself as well.
+    if (_closing == null) _engine.setVoice(!_muted);
   }
 
   @override

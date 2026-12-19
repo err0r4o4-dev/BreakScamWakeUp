@@ -123,7 +123,7 @@ func TestOtherUserSeesNothing(t *testing.T) {
 
 func TestCallerLeaves(t *testing.T) {
 	s, rooms, _, user, id := setup(t)
-	if err := s.CallerLeft(ctx, "call-1", "PA_1"); err != nil {
+	if err := s.CallerLeft(ctx, "call-1", "PA_1", false); err != nil {
 		t.Fatal(err)
 	}
 	wantStatus(t, s, user, id, Missed)
@@ -132,9 +132,9 @@ func TestCallerLeaves(t *testing.T) {
 	_, _ = s.Answer(user, id)
 	// The caller reconnects; the late "left" event for the old connection must not hang up.
 	_ = s.CallerJoined(user, "call-1", conn(2), nil)
-	_ = s.CallerLeft(ctx, "call-1", "PA_1")
+	_ = s.CallerLeft(ctx, "call-1", "PA_1", false)
 	wantStatus(t, s, user, id, Active)
-	_ = s.CallerLeft(ctx, "call-1", "PA_2")
+	_ = s.CallerLeft(ctx, "call-1", "PA_2", false)
 	wantStatus(t, s, user, id, Ended)
 	if len(rooms.closed) != 1 {
 		t.Fatal("the user must not stay in the room alone")
@@ -203,13 +203,13 @@ func TestLateJoinDoesNotReplaceNewerConnection(t *testing.T) {
 	_, _ = s.Answer(user, id)
 	_ = s.CallerJoined(user, "call-1", conn(2), nil)
 	_ = s.CallerJoined(user, "call-1", conn(1), nil) // repeated after the reconnect
-	_ = s.CallerLeft(ctx, "call-1", "PA_2")
+	_ = s.CallerLeft(ctx, "call-1", "PA_2", false)
 	wantStatus(t, s, user, id, Ended)
 }
 
 func TestJoinAfterLeaveDoesNotRing(t *testing.T) {
 	s, _, now, user, _ := setup(t)
-	_ = s.CallerLeft(ctx, "call-2", "PA_5")
+	_ = s.CallerLeft(ctx, "call-2", "PA_5", false)
 	_ = s.CallerJoined(user, "call-2", conn(5), nil)
 	s.RoomClosed("call-3")
 	_ = s.CallerJoined(user, "call-3", conn(6), nil)
@@ -228,4 +228,27 @@ func TestCloseHasDeadline(t *testing.T) {
 	if err := s.End(ctx, user, id); err != nil || !rooms.deadline {
 		t.Fatal("a hung provider would stop the sweep", err)
 	}
+}
+
+func TestCallerReconnects(t *testing.T) {
+	// LiveKit reports the old connection first. Seen with v1.14.1.
+	s, rooms, _, user, id := setup(t)
+	_, _ = s.Answer(user, id)
+	_ = s.CallerLeft(ctx, "call-1", "PA_1", true)
+	wantStatus(t, s, user, id, Active)
+	_ = s.CallerJoined(user, "call-1", conn(2), nil)
+	_ = s.CallerLeft(ctx, "call-1", "PA_1", true) // repeated
+	wantStatus(t, s, user, id, Active)
+	_ = s.CallerLeft(ctx, "call-1", "PA_2", false)
+	wantStatus(t, s, user, id, Ended)
+	if len(rooms.closed) != 1 {
+		t.Fatal(rooms.closed)
+	}
+
+	// The new connection leaves before its join is reported.
+	s, _, _, user, id = setup(t)
+	_, _ = s.Answer(user, id)
+	_ = s.CallerLeft(ctx, "call-1", "PA_1", true)
+	_ = s.CallerLeft(ctx, "call-1", "PA_2", false)
+	wantStatus(t, s, user, id, Ended)
 }

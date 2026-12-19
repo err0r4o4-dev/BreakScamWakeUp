@@ -179,7 +179,8 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		err = a.Calls.CallerJoined(a.UserID, room, calls.Connection{SID: who.GetSid(), JoinedAt: joinedAt(who)}, phone)
 	case event.Event == webhook.EventParticipantLeft && fromCaller:
-		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid())
+		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid(),
+			who.GetDisconnectReason() == livekit.DisconnectReason_DUPLICATE_IDENTITY)
 	case event.Event == webhook.EventRoomFinished:
 		a.Calls.RoomClosed(room)
 	}

@@ -230,4 +230,78 @@ void main() {
     expect(rooms.every((r) => r.closed), isTrue);
     expect(rooms.length, lessThanOrEqualTo(2));
   });
+
+  test('a call that moved away can be taken back or ended by the user', () async {
+    await talk();
+    rooms.single.callbacks.onDisconnected(replaced: true);
+    await c.refresh();
+    await c.answer();
+    expect(c.phase, CallPhase.talking);
+    rooms.last.callbacks.onDisconnected(replaced: true);
+    await c.decline();
+    expect(api.log.last, 'end call-1');
+  });
+
+  test('being replaced while joining does not start a fight', () async {
+    await ring();
+    final gate = Completer<void>();
+    final answering = c.answer();
+    rooms.single.connectGate = gate;
+    await pumpEventQueue();
+    rooms.single.callbacks.onDisconnected(replaced: true);
+    rooms.single.connectError = Exception('closed');
+    gate.complete();
+    await answering;
+    expect(c.notice, CallNotice.moved);
+    expect(rooms, hasLength(1));
+    expect(api.log, ['answer call-1']);
+  });
+
+  test('a notice about a button goes away with the button', () async {
+    await talk();
+    rooms.single.callbacks.onDisconnected(replaced: true);
+    api.calls = [];
+    await c.refresh();
+    expect((c.phase, c.notice), (CallPhase.idle, CallNotice.ended));
+  });
+
+  test('the next call waits until the last room has closed', () async {
+    await talk();
+    final gate = rooms.single.closeGate = Completer();
+    await c.hangUp();
+    api.calls = [const Call(id: 'call-2', callerPhone: null, active: false)];
+    await c.refresh();
+    final answering = c.answer();
+    await pumpEventQueue();
+    expect(rooms.last.prepared, isFalse);
+    gate.complete();
+    await answering;
+    expect(c.phase, CallPhase.talking);
+  });
+
+  test('a room that never closes does not block the next call forever', () async {
+    c = CallController(api, (callbacks) {
+      final room = FakeRoom(callbacks)..closeGate = Completer();
+      rooms.add(room);
+      return room;
+    }, closeTimeout: const Duration(milliseconds: 10));
+    await talk();
+    await c.hangUp();
+    api.calls = [const Call(id: 'call-2', callerPhone: null, active: false)];
+    await c.refresh();
+    await c.answer();
+    expect(c.phase, CallPhase.talking);
+  });
+
+  test('a failed unmute or speaker change is shown truthfully and keeps the call', () async {
+    await talk();
+    rooms.single
+      ..mutedError = Exception('platform')
+      ..speakerError = Exception('platform');
+    await c.setMuted(true);
+    await c.setMuted(false);
+    await c.setSpeaker(true);
+    expect((c.muted, rooms.single.muted, c.speaker), (true, true, false));
+    expect(c.phase, CallPhase.talking);
+  });
 }

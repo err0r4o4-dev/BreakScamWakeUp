@@ -110,12 +110,16 @@ func (s *Service) CallerJoined(owner uuid.UUID, room string, caller Connection, 
 	return nil
 }
 
-// CallerLeft finishes the call, unless the event is about a connection the caller already replaced.
-func (s *Service) CallerLeft(ctx context.Context, room, callerSID string) error {
+// CallerLeft finishes the call, unless the caller has a newer connection. replaced says the caller reconnected:
+// LiveKit reports that before it reports the new connection.
+func (s *Service) CallerLeft(ctx context.Context, room, callerSID string, replaced bool) error {
 	s.mu.Lock()
 	s.gone[callerSID] = s.now()
 	c := s.byRoom[room]
-	if c == nil || c.caller.SID != callerSID {
+	if c != nil && replaced && c.caller.SID == callerSID {
+		c.caller.SID = "" // the new connection is not known yet, so whichever leaves next ends the call
+	}
+	if c == nil || replaced || (c.caller.SID != "" && c.caller.SID != callerSID) {
 		s.mu.Unlock()
 		return nil
 	}

@@ -11,13 +11,18 @@ enum CallNotice { microphone, failed, ended, lost, moved }
 
 /// Owns the one call on screen. It polls because push is not built yet.
 class CallController extends ChangeNotifier {
-  CallController(this._api, this._openRoom, {this.retryDelay = const Duration(seconds: 2)});
+  CallController(
+    this._api,
+    this._openRoom, {
+    this.retryDelay = const Duration(seconds: 2),
+    this.closeTimeout = const Duration(seconds: 15),
+  });
 
   static const rejoinAttempts = 5;
 
   final CallApi _api;
   final AudioRoom Function(AudioRoomCallbacks) _openRoom;
-  final Duration retryDelay;
+  final Duration retryDelay, closeTimeout;
 
   CallPhase phase = CallPhase.idle;
   Call? call;
@@ -29,6 +34,9 @@ class CallController extends ChangeNotifier {
   DateTime? talkingSince;
 
   AudioRoom? _room;
+
+  /// Rooms share the device's microphone and sound routing, so one must finish closing before the next opens.
+  Future<void> _closed = Future.value();
   Timer? _timer;
   bool _disposed = false;
 
@@ -62,6 +70,8 @@ class CallController extends ChangeNotifier {
     if (phase == CallPhase.idle || phase == CallPhase.incoming) {
       final next = calls.where((c) => !_left.contains(c.id)).firstOrNull;
       if (next != null && next.id != call?.id) notice = null;
+      // These tell the user to press a button that is leaving the screen.
+      if (next == null && notice != null && notice != CallNotice.lost) notice = CallNotice.ended;
       call = next;
       phase = next == null ? CallPhase.idle : CallPhase.incoming;
     }
@@ -91,15 +101,31 @@ class CallController extends ChangeNotifier {
   Future<void> hangUp() => _userLeaves();
 
   Future<void> setMuted(bool value) async {
+    final room = _room;
     muted = value;
     _changed();
-    await _room?.setMuted(value);
+    try {
+      await room?.setMuted(value);
+    } catch (_) {
+      if (_room != room || muted != value) return;
+      // Unsure what the other side hears, so fall back to silence and show it.
+      muted = true;
+      _changed();
+      await room?.setMuted(true).catchError((_) {});
+    }
   }
 
   Future<void> setSpeaker(bool value) async {
+    final room = _room;
     speaker = value;
     _changed();
-    await _room?.setSpeaker(value);
+    try {
+      await room?.setSpeaker(value);
+    } catch (_) {
+      if (_room != room || speaker != value) return;
+      speaker = !value;
+      _changed();
+    }
   }
 
   /// Returns without joining when the user leaves first.
@@ -120,6 +146,8 @@ class CallController extends ChangeNotifier {
     );
     _room = room;
     try {
+      await _closed.timeout(closeTimeout, onTimeout: () {});
+      if (_room != room) return;
       await room.setMuted(muted);
       // On a rejoin, learn that the call is over before opening the microphone again.
       RoomAccess? access = rejoin ? await _api.answer(target.id) : null;
@@ -134,7 +162,7 @@ class CallController extends ChangeNotifier {
       if (_room != room) return;
       await room.connect(access);
       if (_room != room) return;
-      await room.setSpeaker(speaker);
+      await setSpeaker(speaker); // a failure here must not end the call
     } catch (_) {
       if (_room != room) return; // the user already left, so the failure no longer matters
       _closeRoom();
@@ -213,7 +241,7 @@ class CallController extends ChangeNotifier {
     final room = _room;
     _room = null;
     // Closing is best effort: the call must leave the screen even if it fails.
-    if (room != null) unawaited(room.close().catchError((_) {}));
+    if (room != null) _closed = Future.wait([_closed, room.close().catchError((_) {})]).then<void>((_) {});
   }
 
   void _changed() {
