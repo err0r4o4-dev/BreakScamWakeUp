@@ -2,10 +2,10 @@ openapi: 3.1.0
 info:
   title: BreakScamWakeUp API
   version: 0.1.0-draft
-  description: ฉบับร่าง ยังไม่มี server ที่ใช้งานได้
+  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น analysis, alert-response, feedback, interventions), webhook ของ LiveKit, /healthz และ /readyz
 servers:
 - url: http://localhost:8080
-  description: Local (วางแผนไว้)
+  description: Local
 security:
 - userAuth: []
 tags:
@@ -718,43 +718,15 @@ paths:
       operationId: listCalls
       tags:
       - Calls
-      summary: ดูประวัติสาย
-      parameters:
-      - name: cursor
-        in: query
-        schema:
-          type: string
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 20
-      - name: minRisk
-        in: query
-        schema:
-          $ref: '#/components/schemas/RiskLevel'
+      summary: ดูสายที่กำลังใช้งาน
+      description: ใช้กู้สถานะเมื่อเชื่อมต่อใหม่ ไม่มีสายที่จบแล้ว
       responses:
         '200':
           description: สำเร็จ
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CallPage'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        default:
-          $ref: '#/components/responses/Unexpected'
-    delete:
-      operationId: deleteCallHistory
-      tags:
-      - Calls
-      summary: ลบประวัติทั้งหมด
-      description: ไม่ลบสายที่กำลังใช้งาน
-      responses:
-        '204':
-          description: สำเร็จ
+                $ref: '#/components/schemas/ActiveCalls'
         '401':
           $ref: '#/components/responses/Unauthorized'
         default:
@@ -765,6 +737,7 @@ paths:
       tags:
       - Calls
       summary: ดูรายละเอียดสาย
+      description: ตอบ 404 หลังข้อมูลสายถูกลบ
       parameters:
       - name: callId
         in: path
@@ -784,30 +757,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-        default:
-          $ref: '#/components/responses/Unexpected'
-    delete:
-      operationId: deleteCall
-      tags:
-      - Calls
-      summary: ลบรายการ
-      parameters:
-      - name: callId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          description: UUID v7
-      responses:
-        '204':
-          description: สำเร็จ
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/Unexpected'
   /v1/calls/{callId}/answer:
@@ -982,6 +931,7 @@ paths:
       tags:
       - Calls
       summary: บอกว่าเตือนถูกหรือผิด
+      description: ใช้ได้จนกว่าข้อมูลสายถูกลบ เก็บเป็นจำนวนรวมต่อวัน ไม่ผูกกับผู้ใช้หรือสาย
       parameters:
       - name: callId
         in: path
@@ -1875,36 +1825,11 @@ components:
       - startedAt
       - answeredAt
       - endedAt
-    TimelineItem:
-      type: object
-      additionalProperties: false
-      properties:
-        type:
-          type: string
-          enum:
-          - ringing
-          - answered
-          - risk_changed
-          - intervention_changed
-          - ended
-        occurredAt:
-          type: string
-          format: date-time
-        risk:
-          anyOf:
-          - $ref: '#/components/schemas/RiskLevel'
-          - type: 'null'
-      required:
-      - type
-      - occurredAt
-      - risk
     CallDetail:
       type: object
       required:
       - call
       - tactics
-      - timeline
-      - feedback
       - activeInterventionId
       additionalProperties: false
       properties:
@@ -1914,20 +1839,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Tactic'
-        timeline:
-          type: array
-          items:
-            $ref: '#/components/schemas/TimelineItem'
-        feedback:
-          anyOf:
-          - $ref: '#/components/schemas/Feedback'
-          - type: 'null'
         activeInterventionId:
           type:
           - string
           - 'null'
           format: uuid
-    CallPage:
+    ActiveCalls:
       type: object
       additionalProperties: false
       properties:
@@ -1935,13 +1852,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CallSummary'
-        nextCursor:
-          type:
-          - string
-          - 'null'
       required:
       - items
-      - nextCursor
     RoomAccess:
       type: object
       additionalProperties: false
@@ -1982,13 +1894,8 @@ components:
           enum:
           - correct
           - incorrect
-        harmReported:
-          type:
-          - boolean
-          - 'null'
       required:
       - verdict
-      - harmReported
     Intervention:
       type: object
       additionalProperties: false

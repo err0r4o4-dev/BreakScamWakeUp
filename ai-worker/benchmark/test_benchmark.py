@@ -34,10 +34,17 @@ class DatasetTest(unittest.TestCase):
         cls.data = dataset.load()
 
     def test_composition(self):
-        self.assertEqual(Counter(c["label"] for c in self.data), {"scam": 50, "benign": 50})
+        self.assertEqual(Counter(c["label"] for c in self.data), {"scam": 70, "benign": 100})
         self.assertEqual(Counter((c["label"], c["split"]) for c in self.data),
-                         {("scam", "dev"): 20, ("scam", "test"): 30, ("benign", "dev"): 20, ("benign", "test"): 30})
-        self.assertEqual(set(Counter(c["category"] for c in self.data).values()), {5})
+                         {("scam", "dev"): 20, ("scam", "test"): 50, ("benign", "dev"): 20, ("benign", "test"): 80})
+        for label, size in (("scam", 7), ("benign", 10)):
+            counts = Counter(c["category"] for c in self.data if c["label"] == label)
+            self.assertEqual((len(counts), set(counts.values())), (10, {size}))
+
+    def test_split_can_confirm_prd_targets(self):
+        size = Counter(c["label"] for c in self.data if c["split"] == "test")
+        self.assertEqual(evaluate.verdict(size["scam"], size["scam"], *evaluate.TARGETS["scamWarnedBeforeHarm"]), "pass")
+        self.assertEqual(evaluate.verdict(0, size["benign"], *evaluate.TARGETS["benignWarned"]), "pass")
 
     def test_enums_match_openapi(self):
         spec = (ROOT / "docs/openapi.yaml").read_text(encoding="utf-8")
@@ -149,9 +156,9 @@ class EvaluateTest(unittest.TestCase):
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 self.assertEqual(evaluate.main([str(src), "--json", str(out)]), 0)
-            self.assertIn("30/30", stdout.getvalue())
+            self.assertIn("50/50", stdout.getvalue())
             r = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(r["scam"]["warnedBeforeHarm"], {**r["scam"]["warnedBeforeHarm"], "count": 30, "total": 30})
+            self.assertEqual(r["scam"]["warnedBeforeHarm"], {**r["scam"]["warnedBeforeHarm"], "count": 50, "total": 50})
             self.assertEqual(r["benign"]["warned"]["count"], 0)
             src.write_text("{broken", encoding="utf-8")
             with contextlib.redirect_stderr(io.StringIO()):

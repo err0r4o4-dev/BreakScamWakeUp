@@ -27,7 +27,6 @@ erDiagram
   inbound_numbers ||--o{ phone_lines : serves
   calls ||--o{ risk_assessments : has
   calls ||--o{ interventions : has
-  calls ||--o| call_feedback : has
   interventions ||--o{ intervention_attempts : has
   trusted_contacts |o--o{ intervention_attempts : called
 ```
@@ -58,7 +57,9 @@ erDiagram
 
 ช่วงทดสอบใช้ `inbound_number_id` ละหนึ่งผู้ใช้ การใช้เบอร์ร่วมกันต้องรอผลว่าค่ายส่งข้อมูลเบอร์ที่โอนมาหรือไม่ จึงยังไม่ใส่ unique constraint ถาวร
 
-### สายและเหตุการณ์
+### สายและเหตุการณ์ (ชั่วคราว)
+
+ใช้คุมสายที่กำลังคุยและป้องกันคำสั่งซ้ำเท่านั้น ลบทั้งหมดตามหัวข้อ 5 และไม่รวมในข้อมูลสำรอง ยกเว้น `feedback_counts` และ `audit_logs`
 
 | ตาราง | คอลัมน์หลัก | กติกา |
 |---|---|---|
@@ -66,8 +67,8 @@ erDiagram
 | `risk_assessments` | `call_id`, `sequence`, `risk`, `tactics text[]`, `model`, `prompt_version`, `latency_ms` | `(call_id, sequence)` ไม่ซ้ำ; `tactics` เป็นรหัสที่กำหนดไว้เท่านั้น |
 | `interventions` | `call_id`, `trigger`, `status`, `isolated_at`, `completed_at` | มีรายการที่ยังทำงานได้ครั้งละหนึ่งต่อสาย |
 | `intervention_attempts` | `intervention_id`, `contact_id`, `attempt_no`, `status`, `provider_call_id`, `started_at`, `ended_at` | `(intervention_id, attempt_no)` ไม่ซ้ำ |
-| `call_feedback` | `call_id`, `verdict`, `harm_reported` | หนึ่งรายการต่อสาย |
-| `audit_logs` | `actor_type`, `actor_id`, `action`, `target_id`, `metadata` | ห้ามมีเบอร์เต็มหรือบทสนทนา |
+| `feedback_counts` | `day`, `verdict`, `count` | PK คือ `(day, verdict)`; ไม่มีรหัสผู้ใช้ สาย หรือเบอร์ |
+| `audit_logs` | `actor_type`, `actor_id`, `action`, `target_id`, `metadata` | ห้ามมีเบอร์ บทสนทนา หรือผลวิเคราะห์ของสาย |
 
 ### ค่าสถานะ
 
@@ -80,7 +81,7 @@ erDiagram
 | `interventions.trigger` | `user`, `repeated_critical`, `no_response` |
 | `interventions.status` | `countdown`, `isolating`, `calling`, `briefing`, `connected`, `completed`, `cancelled`, `failed` |
 | `intervention_attempts.status` | `ringing`, `accepted`, `no_answer`, `busy`, `rejected`, `failed` |
-| `call_feedback.verdict` | `correct`, `incorrect` |
+| `feedback_counts.verdict` | `correct`, `incorrect` |
 
 ### รหัสพฤติกรรม (`tactics`)
 
@@ -90,7 +91,8 @@ erDiagram
 
 ## 4. Index เริ่มต้น
 
-- `calls (user_id, started_at DESC, id DESC)` สำหรับหน้าประวัติ
+- `calls (user_id)` สำหรับหาสายที่กำลังใช้งาน
+- `calls (ended_at)` สำหรับงานลบข้อมูล
 - `trusted_contacts (user_id, priority)` มาจาก unique constraint
 - `interventions (call_id)` แบบ unique เฉพาะสถานะที่ยังทำงาน
 - Foreign key ทุกตัวที่ไม่ได้ขึ้นต้น index อื่น
@@ -100,7 +102,7 @@ erDiagram
 | ข้อมูล | เก็บนานเท่าไร |
 |---|---|
 | เสียงและบทสนทนา | **ไม่เก็บ (ยืนยันแล้ว)** อยู่ในหน่วยความจำระหว่างสาย |
-| สายและเหตุการณ์ | 90 วัน หรือจนผู้ใช้ลบ |
+| สายและเหตุการณ์ | ไม่เก็บเป็นประวัติ ([ADR-0004](adr/0004-do-not-keep-call-history.md)) ลบภายใน 1 ชั่วโมงหลังจบสาย |
 | รหัส OTP | ลบภายใน 24 ชั่วโมงหลังหมดอายุ |
 | Audit log | 1 ปี รอความเห็นทางกฎหมาย |
 | บัญชีที่ขอลบ | ลบข้อมูลภายใน 30 วัน และข้อมูลสำรองหมดอายุตามรอบ |

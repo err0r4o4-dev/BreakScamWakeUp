@@ -1,6 +1,6 @@
 # System Architecture
 
-> ฉบับร่าง ยังไม่มีการ implement
+> ฉบับร่าง มีเฉพาะ backend ส่วนรับสาย, LiveKit ในเครื่อง ([วิธีรัน](../backend/README.md)) และแอปส่วนรับสาย ([วิธีรัน](../mobile/README.md)) ส่วนอื่นยังไม่ implement
 
 ## 1. ภาพรวม
 
@@ -28,7 +28,7 @@ flowchart LR
 | ส่วน | รับผิดชอบ | ไม่รับผิดชอบ |
 |---|---|---|
 | Flutter App | รับสาย แสดงคำเตือน ตั้งค่า | ตัดสินความเสี่ยง |
-| Go Backend | บัญชี, คุมห้อง, **risk policy**, โทรหาญาติ, ประวัติ | ประมวลผลเสียง |
+| Go Backend | บัญชี, คุมห้อง, **risk policy**, โทรหาญาติ, ลบข้อมูลสายหลังจบสาย | ประมวลผลเสียง |
 | AI Worker | รับเสียง, ถอดเสียง, ขอผลวิเคราะห์ | สั่งโทรหรือวางสาย |
 | LiveKit | ส่งเสียงระหว่างผู้ร่วมสาย | กฎของผลิตภัณฑ์ |
 | Twilio | เบอร์โทรและเชื่อมเครือข่ายโทรศัพท์ | วิเคราะห์ |
@@ -117,7 +117,7 @@ stateDiagram-v2
 | | Development | Production |
 |---|---|---|
 | สายเข้า | แอปโทรหาแอป | โอนสายผ่าน Twilio |
-| LiveKit | รันในเครื่อง | LiveKit Cloud หรือ server เอง (ยังไม่เลือก) |
+| LiveKit | รันในเครื่อง | Pilot เริ่มด้วย LiveKit Cloud หลังตรวจราคาและที่เก็บข้อมูล |
 | โมเดล | combo `LLM-Model` ผ่าน 9router ด้วยข้อมูลจำลอง | API ทางการ (ยังไม่เลือก) |
 
 ถ้าดูแล LiveKit SIP เอง ต้องมี public IP, Redis และเปิด port 5060 กับ 10000–20000 ตาม[คู่มือ LiveKit](https://docs.livekit.io/home/self-hosting/sip-server/)
