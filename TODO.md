@@ -8,10 +8,12 @@
 - [ ] ตรวจและยืนยันเอกสารร่าง
 - [ ] ออกแบบหน้าจอจาก `docs/UI_DESIGN_BRIEF.md`
   - [x] ร่าง B1, C2, D2 ทุกสถานะ ทั้ง Light และ Dark
-  - [ ] ปรับร่าง B1, C2, D2 ตาม[ไฟล์ Figma](https://www.figma.com/design/tRO1ZKD0oswvAfI84ENNYz/BreakScamWakeUp?node-id=16-72) ซึ่งเป็นสไตล์หลัก (รอภาพ export หรือโควตา Figma)
-  - [ ] ปรับ `docs/DESIGN_SYSTEM.md` ให้ตรงกับ Figma
-  - [ ] ยืนยันร่าง B1, C2, D2
-  - [ ] หน้าที่เหลือในกลุ่ม A ถึง F
+  - [x] B1–B3, C2, D2, E1–E5 ใน[ไฟล์ Figma](https://www.figma.com/design/tRO1ZKD0oswvAfI84ENNYz/BreakScamWakeUp?node-id=16-72) ซึ่งเป็นสไตล์หลัก (ภาพ export อยู่ใน `docs/design/figma/`)
+  - [x] ปรับ `docs/DESIGN_SYSTEM.md` ให้ตรงกับ Figma
+  - [x] ร่าง A1–A6, C1, D1, D3–D5, F1, F2 [ตามสไตล์ Figma](https://claude.ai/artifact/JyHrWwD1BTzbqDEs9d2f5p)
+  - [ ] ยืนยันหน้าจอทั้งหมด
+  - [ ] ปรับสีขอบช่องกรอกโหมด Light ให้ contrast ถึง 3:1
+  - [ ] ทดสอบตัวอักษร 200% จอกว้าง 320 และ 360 และให้ผู้สูงอายุลองใช้
 
 ## ต้องตัดสินใจ
 
