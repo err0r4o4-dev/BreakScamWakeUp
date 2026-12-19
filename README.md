@@ -4,7 +4,7 @@
 
 **Detect. Intervene. Protect.**
 
-> **สถานะ:** Phase 0 (Planning & Design) ยังไม่มีโค้ดที่รันได้ เอกสารทั้งหมดเป็นฉบับร่าง
+> **สถานะ:** Phase 0 (Planning & Design) ยังไม่จบ และเริ่ม Phase 1 แล้ว มีเฉพาะชุดทดสอบการตรวจจับที่รันได้ ยังไม่มีแอปหรือ backend เอกสารทั้งหมดเป็นฉบับร่าง
 
 ## ทำงานอย่างไร
 
@@ -48,6 +48,7 @@
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | สี ตัวอักษร และ component |
 | [docs/UI_DESIGN_BRIEF.md](docs/UI_DESIGN_BRIEF.md) | รายละเอียดหน้าจอสำหรับส่งให้ผู้ออกแบบ |
 | [docs/PLANS.md](docs/PLANS.md) | แผนพัฒนา |
+| [ai-worker/benchmark/README.md](ai-worker/benchmark/README.md) | ชุดบทสนทนาจำลองและวิธีวัดผล |
 | [docs/adr/](docs/adr/) | เหตุผลของการตัดสินใจหลัก |
 | [TODO.md](TODO.md) | งานปัจจุบัน |
 

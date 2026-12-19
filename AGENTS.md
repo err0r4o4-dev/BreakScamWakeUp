@@ -4,7 +4,7 @@
 
 - Build a mobile app that analyzes forwarded phone calls in real time, warns the user about likely scams, and connects the user to a trusted contact.
 - The first version covers phone calls only. Do not add LINE, Messenger, WhatsApp, or video support unless the user approves a scope change.
-- The repository is in the planning phase and contains documents only. Do not describe a planned component as implemented.
+- The repository contains documents and the Phase 1 detection benchmark only. Do not describe a planned component as implemented.
 - Keep changes focused on the current task. Do not add speculative features.
 
 ## Development Workflow
@@ -36,13 +36,14 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 
 ## Project Structure
 
-Only `docs/` exists today. Create the other directories when their phase starts.
+Only `docs/` and `ai-worker/benchmark/` exist today. Create the other directories when their phase starts.
 
 - `docs/`: product, architecture, API, security, and design documents.
 - `docs/openapi.yaml`: source of truth for the HTTP API.
 - `docs/adr/`: architecture decision records.
 - `mobile/` (planned): Flutter app.
 - `backend/` (planned): Go API, call control, and risk policy.
+- `ai-worker/benchmark/`: synthetic conversations and the offline scoring script. Never use the `test` split to tune prompts.
 - `ai-worker/` (planned): Python speech-to-text and analysis worker.
 - `infra/` (planned): local Docker Compose and deployment files.
 
@@ -90,9 +91,16 @@ Only `docs/` exists today. Create the other directories when their phase starts.
 
 ## Quality Gates
 
-No build, lint, or test commands exist yet because no code has been written. Add the real commands here when each component is created.
+Run the benchmark tests after changing `ai-worker/benchmark/` or the `RiskLevel` and `Tactic` enums in `docs/openapi.yaml`:
 
-- Until then, check document links and parse `docs/openapi.yaml` after editing them.
+```powershell
+cd ai-worker/benchmark
+python -m unittest
+```
+
+No build or lint commands exist yet. Add the real commands here when each component is created.
+
+- Check document links and parse `docs/openapi.yaml` after editing them.
 - Do not report a check as passed unless it was run.
 - Do not suppress a failing check to complete a task.
 
