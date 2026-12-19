@@ -1,66 +1,71 @@
 # SESSION HANDOFF BRIEF
 
-Handoff ID: HND-20261220-001405
-Timestamp: 2026-12-20 00:14:05 +07:00
-Branch/Workspace: `develop` at `1fc792f` (นำหน้า `origin/develop` 1 commit ยังไม่ push), `d:\!Project\BreakScamWakeUp`
+Handoff ID: HND-20261220-013656
+Timestamp: 2026-12-20 01:36:56 +07:00
+Branch/Workspace: `feature/add-phase-2` at `8bffc12`, `d:\!Project\BreakScamWakeUp` (working tree สะอาดก่อนเขียนไฟล์นี้)
+
+Brief ก่อนหน้า `HND-20261220-001405` เป็นประวัติแล้ว ดูได้ด้วย `git show 8bffc12:SESSION_HANDOFF.md`
 
 ## 1. Objective And Authorization
 
-Active Task ID: none assigned. Current phase is Phase 0 in `docs/PLANS.md`.
+Active Task ID: none assigned. Phase 1 (Detection Benchmark) ใน `docs/PLANS.md` โดย Phase 0 ยังมีงานค้าง
 
-แอปมือถือให้ AI ฟังสายโทรศัพท์แบบสด เตือนเมื่ออาจเป็นการหลอกลวง และพาผู้ใช้ไปคุยกับคนที่ไว้ใจ
-
-Authorized scope: งานวางแผนและร่างเอกสารเสร็จแล้ว ยังไม่มีการอนุมัติให้เขียนโค้ด commit/push ใช้เงิน หรือเรียกโมเดลเพิ่ม
+Authorized scope: ผู้ใช้อนุมัติส่งบทสนทนาจำลอง split `dev` ไป `LLM-Model` ผ่าน 9router **รวมไม่เกิน 155 คำขอ** ครั้งเดียว ไม่รวม split `test` หรือการรัน prompt ใหม่
 
 ## 2. Completed And Verified Work
 
-Changed Files (อยู่ใน commit `1fc792f` ซึ่ง agent ไม่ได้เป็นผู้สร้าง ยกเว้น `SESSION_HANDOFF.md` ที่ยังไม่ commit):
+Changed Files (ผู้ใช้ commit แล้วทั้งหมด):
 
-- แก้: `README.md`
-- ใหม่: `AGENTS.md`, `CLAUDE.md`, `TODO.md`, `SESSION_HANDOFF.md`
-- ใหม่ใน `docs/`: `PRD.md`, `ARCHITECTURE.md`, `DATABASE.md`, `SECURITY.md`, `DESIGN_SYSTEM.md`, `UI_DESIGN_BRIEF.md`, `PLANS.md`, `openapi.yaml`, `adr/0001`–`0003`
+- `ai-worker/benchmark/`: ชุดข้อมูล 100 สาย, `evaluate.py`, `predict.py`, `prompts/v1.md`, tests, `README.md`
+- `docs/adr/0004-do-not-keep-call-history.md` และเอกสารกับ `docs/openapi.yaml` ที่แก้ตาม
+- `docs/DESIGN_SYSTEM.md` ตาม Figma, `docs/design/figma/` (ภาพ export), `docs/design/assets/` (โลโก้)
+- Canvas หน้าจอ A, C, D, F: https://claude.ai/artifact/JyHrWwD1BTzbqDEs9d2f5p version `1797705276-0708` ส่วนตัวของผู้ใช้
 
-Test Results (ผลจาก session นี้ ไม่ได้รันซ้ำตอนเขียน handoff):
+Test Results (รันใน session นี้ ไม่ได้รันซ้ำตอนเขียน handoff):
 
-- ตรวจเอกสารด้วย `check.py` หลังแก้ครั้งล่าสุด: ผ่าน ครอบคลุมลิงก์, `$ref`, operation 51 รายการ, ค่าสถานะ DB กับ API, FT1–FT22 ใน PRD และคู่สีที่เลือกตรวจ
-- `scamtest.py` (บทสนทนาเต็ม): แยกถูก 10/10 เวลา 3.3–9.6 วินาที
-- `streamtest.py` (6 ชุด ชุดละ 4 ช่วง): ตอบครบ 24/24 จับสายหลอกลวงได้ 3/3 แต่เตือน HIGH ขึ้นไปผิด 2 ใน 3 สายปกติ เวลา 2.9 / 3.7 / 8.6 วินาที (ต่ำสุด/กลาง/สูงสุด)
-
-โมเดลที่ทดสอบคือ alias `cc/claude-haiku-5-5` ผ่าน 9router ที่ `localhost:20128` ใช้ข้อมูลที่แต่งขึ้นทั้งหมด จำนวนตัวอย่างน้อยเกินกว่าจะเป็นค่าความแม่นยำ
-
-สคริปต์ทั้งสามเป็นไฟล์ชั่วคราวใน `C:\Users\title\AppData\Local\Temp\claude\s\723799213735\scratchpad\` และอาจถูกลบได้ ผลสรุปอยู่ใน `docs/PRD.md` หัวข้อ 6
+- `python -m unittest` ใน `ai-worker/benchmark`: ผ่าน 27/27 หลังเขียน `predict.py` และ `python -m unittest test_benchmark` ผ่าน 14/14 หลังแก้ `openapi.yaml`
+- `openapi.yaml`: parse ได้ `$ref` ครบ ไม่มี schema ค้าง 49 operations ยังไม่ผ่าน validator เต็มรูปแบบ
+- ลิงก์เอกสาร: ครบ ยกเว้น `logo-draft.svg` ที่ยังไม่ถูกสร้างตอนตรวจ ตอนนี้ไฟล์มีแล้ว
+- หน้าจอ 78 ภาพ: ไม่มีเนื้อหาล้นใน headless Edge และคู่สีข้อความที่ตรวจผ่าน WCAG AA
 
 ## 3. Pending Work
 
-ดู `TODO.md` สำหรับงานและการตัดสินใจที่ค้าง และ `docs/PLANS.md` สำหรับเงื่อนไขจบแต่ละ phase
+ดู `TODO.md` สำหรับรายการทั้งหมด งานที่ค้างกลางทาง:
 
-- ผู้ใช้ยังไม่ได้ยืนยันเอกสารร่างทั้งชุด
-- หน้าจอ B1, C2, D2 ยังไม่ได้ออกแบบ ผู้ใช้จะส่ง `docs/UI_DESIGN_BRIEF.md` ให้ GPT
+- ชุด `dev` ได้คำตอบ 38/155 แถว ณ เวลาที่บันทึก ใน `ai-worker/benchmark/runs/dev-v1.jsonl` (ไม่ถูก commit) ทุกแถว `ok` และ gateway แจ้ง `servedModel` เป็น `gemini-4-hydrogen`
+- Process เบื้องหลังของ session เดิมอาจยังส่งต่ออยู่ หรืออาจหยุดเมื่อปิด session
+- เมื่อครบแล้วให้คะแนนด้วย `evaluate.py` และรายงานผู้ใช้
 
 ## 4. Verified Decisions
 
-ผู้ใช้ยืนยันแล้ว:
+ผู้ใช้ตัดสินใจใน session นี้:
 
-- เส้นทาง: มิจฉาชีพ → เบอร์ผู้ใช้ → AIS/True โอนสาย → Twilio → LiveKit → แอปผู้ใช้
-- เหยื่อติดตั้งแอปฝ่ายเดียว ใช้ Flutter + Go และ Python เป็น AI worker โดย Go เป็นผู้ตัดสินใจ
-- ไม่เก็บเสียงและบทสนทนา
-- กด "ฉันปลอดภัย" แล้วหยุดโทรหาญาติอัตโนมัติตลอดสายนั้น แต่ยังเตือนบนจอได้
-- ญาติต้องกด 1 เพื่อรับสายช่วยเหลือ
+- ไม่เก็บประวัติสาย และตัดหน้า B2, B3 (ADR-0004)
+- ใช้สไตล์ Figma เป็นหลัก และใช้ `docs/design/assets/logo.png` เป็นโลโก้
+- รับตามข้อเสนอ: Chi, LiveKit ในเครื่องแล้ว pilot ด้วย Cloud, สีขอบ Light `#7F8FA3`
+- Deepgram และ combo `LLM-Model` เป็นตัวเริ่มต้นสำหรับพัฒนาเท่านั้น
 
-ยังเป็นข้อเสนอ: Deepgram Nova-3, Claude Haiku 5.5, เก็บประวัติเหตุการณ์ 90 วัน และตัวเลขเวลาหรือเป้าหมายใน PRD
+ยังเป็นข้อเสนอ: ลบข้อมูลสายภายใน 1 ชั่วโมงหลังจบสาย และเก็บความเห็นการเตือนเป็นจำนวนรวมต่อวัน
 
 ## 5. Known Failures And Limits
 
-- `streamtest.py` รอบแรกได้ 401 เพราะไม่ได้ส่ง API key แก้โดยใช้ environment variable `NINEROUTER_API_KEY` ห้ามแสดงค่า
-- ยังไม่ได้พิสูจน์: การโอนสาย AIS/True เข้า Twilio, การแสดงเบอร์ผู้โทรเดิม, การถอดเสียงโทรศัพท์ไทย และวิธีแยกสายใน LiveKit
-- ยังไม่มีคำตอบเรื่อง PDPA กฎหมายดักฟัง และ กสทช.
-- OpenAPI ยังไม่ผ่าน validator เต็มรูปแบบ และเอกสารความปลอดภัยยังไม่มีผู้ตรวจอิสระ
-- `D:\!Project\New folder (2)` ที่ผู้ใช้อ้างถึงไม่มีอยู่ จึงใช้เฉพาะรายชื่อไฟล์เป็นโครง
+- 5 คำขอแรกใช้ 5.7–10.2 วินาที ช้ากว่าที่เคยวัดกับ Claude Haiku 5.5 (ค่ากลาง 3.7) ยังไม่มีผลความแม่นยำ
+- ยังไม่มีคนตรวจป้ายกำกับชุดข้อมูล และจำนวนสายไม่พอยืนยันเป้าหมาย PRD
+- Figma MCP อ่านหรือเขียนไม่ได้ เพราะชนโควตา Starter plan ผู้ใช้ต้องแก้ไฟล์ Figma เอง
+- `logo.png` มีขนาด 32×36 ส่วน `logo-draft.svg` เป็นภาพที่ agent วาดตาม รอไฟล์จริง
+- Canvas ยังไม่ได้เปิดดูจริง และยังไม่ทดสอบตัวอักษร 200% จอ 320/360 หรือกับผู้สูงอายุ
+- สคริปต์สร้างหน้าจอเป็นไฟล์ชั่วคราวใน `C:\Users\title\AppData\Local\Temp\claude\s\758590339169\scratchpad\` (`kit.py`, `screens.py`, `build.py`) อาจถูกลบได้ ถ้าหายให้แก้จากไฟล์ใน canvas
+- เอกสารความปลอดภัยยังไม่มีผู้ตรวจอิสระ
 
 ## 6. Resume Boundary
 
-Next Authorized Action: อ่านเอกสารและรอขอบเขตใหม่จากผู้ใช้
+Next Authorized Action:
 
-งานที่เสนอไว้แต่ยังไม่ได้รับคำตอบ: สร้างชุดบทสนทนาจำลอง 100 ชุดและสคริปต์วัดผลใน repo โดยยังไม่เรียกโมเดล
+1. นับแถวใน `runs/dev-v1.jsonl` สองครั้งห่างกันราว 40 วินาที ถ้ายังเพิ่ม แปลว่า process เดิมยังทำงาน **ห้ามรันซ้อน** เพราะจะเสียโควตาซ้ำและได้แถวซ้ำ
+2. ถ้าหยุดแล้วและยังไม่ครบ ให้รันจาก `ai-worker/benchmark`: `python predict.py runs/dev-v1.jsonl --send <155 ลบจำนวนแถว>` สคริปต์จะทำต่อจากจุดเดิม ถ้าหยุดกลางคำขอ คำขอนั้นอาจถูกนับโควตาไปแล้วโดยไม่มีแถว ให้หักออกหนึ่งคำขอและแจ้งผู้ใช้
+3. เมื่อครบ 155 แถว: `python evaluate.py runs/dev-v1.jsonl --split dev --json runs/dev-v1.result.json`
+4. รายงานผล แล้วเสนอแนวทางปรับ prompt จาก `dev` เท่านั้น
 
-Required Approval: เริ่มงานข้างต้น, เรียก 9router (กิน quota), สมัครหรือเช่าบริการ, โทรจริง และ git commit/push
+ต้องมี `NINEROUTER_API_KEY` ใน environment ห้ามแสดงค่า
+
+Required Approval: คำขอเกิน 155, split `test`, prompt เวอร์ชันใหม่, บริการเสียเงิน, โทรจริง และ git commit/push
