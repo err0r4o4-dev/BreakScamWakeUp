@@ -3,6 +3,7 @@ package calls
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -14,15 +15,18 @@ type fakeRooms struct {
 	mu     sync.Mutex
 	closed []string
 	err    error
+	// deadline reports whether the last Close was bounded.
+	deadline bool
 }
 
 func (f *fakeRooms) Access(room string, user uuid.UUID) (Access, error) {
 	return Access{Token: room + user.String()}, nil
 }
 
-func (f *fakeRooms) Close(_ context.Context, room string) error {
+func (f *fakeRooms) Close(ctx context.Context, room string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	_, f.deadline = ctx.Deadline()
 	if f.err != nil {
 		return f.err
 	}
@@ -32,11 +36,16 @@ func (f *fakeRooms) Close(_ context.Context, room string) error {
 
 var ctx = context.Background()
 
+// conn is the caller's nth connection, each one later than the one before.
+func conn(n int) Connection {
+	return Connection{SID: fmt.Sprintf("PA_%d", n), JoinedAt: time.Unix(int64(n), 0)}
+}
+
 func setup(t *testing.T) (*Service, *fakeRooms, *time.Time, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	rooms, now, user := &fakeRooms{}, time.Unix(1000, 0), uuid.New()
 	s := NewService(rooms, func() time.Time { return now })
-	if err := s.CallerJoined(user, "call-1", "PA_1", nil); err != nil {
+	if err := s.CallerJoined(user, "call-1", conn(1), nil); err != nil {
 		t.Fatal(err)
 	}
 	return s, rooms, &now, user, s.List(user)[0].ID
@@ -122,7 +131,7 @@ func TestCallerLeaves(t *testing.T) {
 	s, rooms, _, user, id = setup(t)
 	_, _ = s.Answer(user, id)
 	// The caller reconnects; the late "left" event for the old connection must not hang up.
-	_ = s.CallerJoined(user, "call-1", "PA_2", nil)
+	_ = s.CallerJoined(user, "call-1", conn(2), nil)
 	_ = s.CallerLeft(ctx, "call-1", "PA_1")
 	wantStatus(t, s, user, id, Active)
 	_ = s.CallerLeft(ctx, "call-1", "PA_2")
@@ -130,7 +139,7 @@ func TestCallerLeaves(t *testing.T) {
 	if len(rooms.closed) != 1 {
 		t.Fatal("the user must not stay in the room alone")
 	}
-	_ = s.CallerJoined(user, "call-1", "PA_3", nil)
+	_ = s.CallerJoined(user, "call-1", conn(3), nil)
 	if len(s.List(user)) != 0 {
 		t.Fatal("a late event revived a finished call")
 	}
@@ -166,7 +175,7 @@ func TestSweep(t *testing.T) {
 		t.Fatal("finished call kept past retention", err)
 	}
 	// An active call is never swept, however long it lasts.
-	_ = s.CallerJoined(user, "call-2", "PA_1", nil)
+	_ = s.CallerJoined(user, "call-2", conn(1), nil)
 	id = s.List(user)[0].ID
 	_, _ = s.Answer(user, id)
 	*now = now.Add(24 * time.Hour)
@@ -186,5 +195,37 @@ func TestConcurrentAnswerAndEnd(t *testing.T) {
 	wantStatus(t, s, user, id, Ended)
 	if len(rooms.closed) == 0 {
 		t.Fatal("room left open")
+	}
+}
+
+func TestLateJoinDoesNotReplaceNewerConnection(t *testing.T) {
+	s, _, _, user, id := setup(t)
+	_, _ = s.Answer(user, id)
+	_ = s.CallerJoined(user, "call-1", conn(2), nil)
+	_ = s.CallerJoined(user, "call-1", conn(1), nil) // repeated after the reconnect
+	_ = s.CallerLeft(ctx, "call-1", "PA_2")
+	wantStatus(t, s, user, id, Ended)
+}
+
+func TestJoinAfterLeaveDoesNotRing(t *testing.T) {
+	s, _, now, user, _ := setup(t)
+	_ = s.CallerLeft(ctx, "call-2", "PA_5")
+	_ = s.CallerJoined(user, "call-2", conn(5), nil)
+	s.RoomClosed("call-3")
+	_ = s.CallerJoined(user, "call-3", conn(6), nil)
+	if got := s.List(user); len(got) != 1 {
+		t.Fatal("a caller who already left is ringing", got)
+	}
+	*now = now.Add(Retention)
+	_ = s.Sweep(ctx)
+	if len(s.gone) != 0 {
+		t.Fatal("old events are remembered forever", s.gone)
+	}
+}
+
+func TestCloseHasDeadline(t *testing.T) {
+	s, rooms, _, user, id := setup(t)
+	if err := s.End(ctx, user, id); err != nil || !rooms.deadline {
+		t.Fatal("a hung provider would stop the sweep", err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -57,6 +58,9 @@ func run(log *slog.Logger) error {
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
 	log.Info("listening", "addr", server.Addr)
+	if host, _, err := net.SplitHostPort(server.Addr); err == nil && !net.ParseIP(host).IsLoopback() {
+		log.Warn("reachable from other devices without encryption: use synthetic calls on a trusted network only")
+	}
 	select {
 	case err := <-failed:
 		return err

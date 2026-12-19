@@ -47,3 +47,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// There is no real sign-in yet, and the development token is inside the APK.
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && it.name in setOf("packageRelease", "bundleRelease") }) {
+        throw GradleException("Release builds are disabled until real sign-in exists")
+    }
+}

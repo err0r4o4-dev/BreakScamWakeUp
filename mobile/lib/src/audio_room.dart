@@ -1,4 +1,4 @@
-import 'package:livekit_client/livekit_client.dart';
+import 'dart:async';
 
 import 'call_api.dart';
 
@@ -8,7 +8,8 @@ class AudioRoomCallbacks {
   final void Function(bool reconnecting) onReconnecting;
 
   /// The room is gone and will not come back by itself. Not called after [AudioRoom.close].
-  final void Function() onDisconnected;
+  /// [replaced] means the user joined the same call on another device.
+  final void Function({required bool replaced}) onDisconnected;
 }
 
 /// One connection to the audio of one call.
@@ -16,6 +17,8 @@ abstract interface class AudioRoom {
   /// Opens the microphone, asking for permission when needed. Nothing is sent yet.
   Future<void> prepare();
   Future<void> connect(RoomAccess access);
+
+  /// May be called at any time, also before [connect]. The last call wins.
   Future<void> setMuted(bool value);
   Future<void> setSpeaker(bool value);
 
@@ -23,57 +26,103 @@ abstract interface class AudioRoom {
   Future<void> close();
 }
 
-class LiveKitAudioRoom implements AudioRoom {
-  LiveKitAudioRoom(AudioRoomCallbacks callbacks) {
-    _listener
-      ..on<RoomReconnectingEvent>((_) => callbacks.onReconnecting(true))
-      ..on<RoomResumingEvent>((_) => callbacks.onReconnecting(true))
-      ..on<RoomReconnectedEvent>((_) => callbacks.onReconnecting(false))
-      ..on<RoomDisconnectedEvent>((_) {
-        if (!_closed && _joined) callbacks.onDisconnected();
-      });
-  }
+/// The media SDK. Its calls may be slow, fail, or finish after the user has already left.
+abstract interface class AudioEngine {
+  Future<void> openMicrophone();
+  Future<void> join(RoomAccess access);
+  Future<void> publish();
+  bool get connected;
 
-  final _room = Room();
-  late final _listener = _room.createListener();
-  LocalAudioTrack? _microphone;
-  bool _joined = false, _closed = false;
+  /// Cuts or restores the user's voice at once, whether or not it is published. Does nothing without a microphone.
+  void setVoice(bool on);
+
+  /// Tells the other side about mute, and applies it to a published microphone.
+  Future<void> setMuted(bool value);
+  Future<void> setSpeaker(bool value);
+  Future<void> stopMicrophone();
+  Future<void> leave();
+  Future<void> dispose();
+}
+
+/// Runs engine calls one at a time, so a slow one can never undo a later mute or hang up.
+class SafeAudioRoom implements AudioRoom {
+  SafeAudioRoom(this._engine, {this.stepTimeout = const Duration(seconds: 5)});
+
+  final AudioEngine _engine;
+
+  /// How long [close] waits for one step before it goes on to the next.
+  final Duration stepTimeout;
+
+  Future<void> _last = Future.value();
+  bool _muted = false;
+  Future<void>? _closing;
 
   @override
-  Future<void> prepare() async {
-    final microphone = await LocalAudioTrack.create();
-    _microphone = microphone;
-    if (_closed) await microphone.stop();
+  Future<void> prepare() => _run(_engine.openMicrophone);
+
+  @override
+  Future<void> connect(RoomAccess access) => _run(() async {
+    await _engine.join(access);
+    _checkOpen();
+    _engine.setVoice(!_muted); // before anything is sent
+    await _engine.publish();
+    _checkOpen();
+    await _engine.setMuted(_muted);
+    if (!_engine.connected) throw StateError('the room closed while joining');
+  });
+
+  @override
+  Future<void> setMuted(bool value) {
+    if (_closing != null) return Future.value();
+    _muted = value;
+    if (value) _engine.setVoice(false); // do not wait for earlier work
+    // Hanging up meanwhile is not a failure.
+    return _run(() => _engine.setMuted(_muted)).catchError((_) {}, test: (_) => _closing != null);
   }
 
   @override
-  Future<void> connect(RoomAccess access) async {
-    await _room.connect(access.url, access.token);
-    await _room.localParticipant!.publishAudioTrack(_microphone!);
-    _joined = true;
-    if (_closed) {
-      await _room.disconnect();
-    } else if (_room.connectionState == ConnectionState.disconnected) {
-      throw StateError('the room closed while joining');
+  Future<void> setSpeaker(bool value) => _engine.setSpeaker(value);
+
+  @override
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    try {
+      _engine.setVoice(false);
+    } catch (_) {
+      // Stopping the microphone and leaving still follow.
+    }
+    await _release();
+    // Work that was already running may have opened the microphone or joined after that.
+    await _last;
+    await _release();
+    await _attempt(_engine.dispose);
+  }
+
+  Future<void> _release() async {
+    await _attempt(_engine.stopMicrophone);
+    await _attempt(_engine.leave);
+  }
+
+  Future<void> _attempt(Future<void> Function() step) async {
+    try {
+      await step().timeout(stepTimeout);
+    } catch (_) {
+      // One failed step must not keep the others from running.
     }
   }
 
-  @override
-  Future<void> setMuted(bool value) async {
-    await (value ? _microphone?.mute() : _microphone?.unmute());
+  void _checkOpen() {
+    if (_closing != null) throw StateError('the room is closed');
   }
 
-  @override
-  Future<void> setSpeaker(bool value) => AudioManager.instance.setSpeakerOutputPreferred(value);
-
-  @override
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
-    // Stop the microphone first, so a slow disconnect cannot keep sending the user's voice.
-    await _microphone?.stop();
-    await _room.disconnect();
-    await _listener.dispose();
-    await _room.dispose();
+  Future<void> _run(Future<void> Function() step) {
+    final result = _last.then((_) async {
+      _checkOpen();
+      await step();
+      _checkOpen();
+    });
+    _last = result.catchError((_) {});
+    return result;
   }
 }

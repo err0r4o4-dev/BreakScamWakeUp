@@ -3,10 +3,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -85,6 +87,15 @@ func TestCallFlow(t *testing.T) {
 		t.Fatal(call)
 	}
 	path := "/v1/calls/" + call["id"].(string)
+	for _, private := range []string{"/v1/calls", path} {
+		r := httptest.NewRequest("GET", private, nil)
+		r.Header.Set("Authorization", bearer)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("phone numbers may be cached", private)
+		}
+	}
 
 	code, access := do(h, "POST", path+"/answer", bearer, "")
 	if code != 200 || access["url"] != "ws://public.test" {
@@ -94,9 +105,12 @@ func TestCallFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, claims, err := v.Verify(secret)
+	registered, claims, err := v.Verify(secret)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if left := time.Until(registered.ExpiresAt.Time); left > 5*time.Minute || claims.Identity == rooms.CallerIdentity {
+		t.Fatal("token lives too long or plays the caller", left, claims.Identity)
 	}
 	g := claims.Video
 	if !g.RoomJoin || g.Room != "call-a" || g.RoomAdmin || g.RoomCreate || g.RoomList || g.GetCanPublishData() ||
@@ -146,6 +160,21 @@ func TestWebhookIsVerified(t *testing.T) {
 		if code, _ := do(h, "POST", hook, token, body); code != 401 {
 			t.Fatal(name, code)
 		}
+	}
+	// The library cannot issue an expired token, so build one.
+	enc := base64.RawURLEncoding.EncodeToString
+	sum := sha256.Sum256([]byte(body))
+	expired := enc([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." + enc(fmt.Appendf(nil, `{"iss":%q,"exp":%d,"sha256":%q}`,
+		key, time.Now().Add(-time.Hour).Unix(), base64.StdEncoding.EncodeToString(sum[:])))
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(expired))
+	expired += "." + enc(mac.Sum(nil))
+	if code, _ := do(h, "POST", hook, expired, body); code != 401 {
+		t.Fatal("replayed an expired webhook", code)
+	}
+	large := strings.Repeat(" ", maxWebhookBytes) + body
+	if code, _ := do(h, "POST", hook, sign(t, secret, large), large); code != 401 {
+		t.Fatal("oversized body", code)
 	}
 	if code, _ := do(h, "POST", hook, sign(t, secret, "{bad"), "{bad"); code != 422 {
 		t.Fatal("bad body", code)

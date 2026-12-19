@@ -136,7 +136,6 @@ func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 func (a *api) answer(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 	access, err := a.Calls.Answer(a.UserID, id)
 	if err == nil {
-		w.Header().Set("Cache-Control", "no-store")
 		write(w, http.StatusOK, map[string]any{"url": access.URL, "token": access.Token, "expiresAt": access.ExpiresAt.UTC()})
 	}
 	return err
@@ -178,7 +177,7 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		if p := who.GetAttributes()[livekit.AttrSIPPhoneNumber]; p != "" {
 			phone = &p
 		}
-		err = a.Calls.CallerJoined(a.UserID, room, who.GetSid(), phone)
+		err = a.Calls.CallerJoined(a.UserID, room, calls.Connection{SID: who.GetSid(), JoinedAt: joinedAt(who)}, phone)
 	case event.Event == webhook.EventParticipantLeft && fromCaller:
 		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid())
 	case event.Event == webhook.EventRoomFinished:
@@ -189,6 +188,13 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func joinedAt(p *livekit.ParticipantInfo) time.Time {
+	if ms := p.GetJoinedAtMs(); ms != 0 {
+		return time.UnixMilli(ms)
+	}
+	return time.Unix(p.GetJoinedAt(), 0)
 }
 
 func (a *api) ready(w http.ResponseWriter, r *http.Request) {
@@ -253,6 +259,7 @@ func health(w http.ResponseWriter, status int) { write(w, status, map[string]str
 
 func write(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store") // phone numbers and tokens
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }

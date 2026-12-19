@@ -7,7 +7,7 @@ import 'call_api.dart';
 
 enum CallPhase { idle, incoming, connecting, talking }
 
-enum CallNotice { microphone, failed, ended, lost }
+enum CallNotice { microphone, failed, ended, lost, moved }
 
 /// Owns the one call on screen. It polls because push is not built yet.
 class CallController extends ChangeNotifier {
@@ -103,7 +103,7 @@ class CallController extends ChangeNotifier {
   }
 
   /// Returns without joining when the user leaves first.
-  Future<void> _join(Call target) async {
+  Future<void> _join(Call target, {bool rejoin = false}) async {
     late final AudioRoom room;
     room = _openRoom(
       AudioRoomCallbacks(
@@ -112,24 +112,28 @@ class CallController extends ChangeNotifier {
           weak = value;
           _changed();
         },
-        onDisconnected: () {
-          if (_room == room) unawaited(_rejoin(target));
+        onDisconnected: ({required replaced}) {
+          if (_room != room) return;
+          replaced ? _movedAway(target) : unawaited(_rejoin(target));
         },
       ),
     );
     _room = room;
     try {
+      await room.setMuted(muted);
+      // On a rejoin, learn that the call is over before opening the microphone again.
+      RoomAccess? access = rejoin ? await _api.answer(target.id) : null;
+      if (_room != room) return;
       try {
         await room.prepare();
       } catch (_) {
         throw const _MicrophoneRefused();
       }
       if (_room != room) return;
-      final access = await _api.answer(target.id);
+      access ??= await _api.answer(target.id);
       if (_room != room) return;
       await room.connect(access);
       if (_room != room) return;
-      await room.setMuted(muted);
       await room.setSpeaker(speaker);
     } catch (_) {
       if (_room != room) return; // the user already left, so the failure no longer matters
@@ -150,7 +154,7 @@ class CallController extends ChangeNotifier {
     for (var i = 0; i < rejoinAttempts; i++) {
       if (call?.id != target.id) return;
       try {
-        return await _join(target);
+        return await _join(target, rejoin: true);
       } on CallGone {
         return _finish(target, CallNotice.ended);
       } catch (_) {
@@ -158,6 +162,15 @@ class CallController extends ChangeNotifier {
       }
     }
     if (call?.id == target.id) await _userLeaves(CallNotice.lost);
+  }
+
+  /// The call goes on elsewhere. Taking it back must be the user's choice, or two devices would fight over it.
+  void _movedAway(Call target) {
+    _closeRoom();
+    call = Call(id: target.id, callerPhone: target.callerPhone, active: true);
+    talkingSince = null;
+    weak = muted = speaker = false;
+    _backToIncoming(target, CallNotice.moved);
   }
 
   Future<void> _userLeaves([CallNotice? reason]) async {
@@ -210,6 +223,7 @@ class CallController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    call = null; // stops a pending rejoin
     _timer?.cancel();
     _closeRoom();
     super.dispose();

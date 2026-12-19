@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'src/audio_room.dart';
 import 'src/call_api.dart';
+import 'src/livekit_engine.dart';
 
 const _access = RoomAccess(String.fromEnvironment('CALLER_URL'), String.fromEnvironment('CALLER_TOKEN'));
 
@@ -13,8 +14,11 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   disableLogging(); // the LiveKit SDK can log room tokens
   final status = ValueNotifier('กำลังโทร');
-  final room = LiveKitAudioRoom(
-    AudioRoomCallbacks(onReconnecting: (_) {}, onDisconnected: () => status.value = 'สายจบแล้ว'),
+  final room = openLiveKitRoom(
+    AudioRoomCallbacks(
+      onReconnecting: (_) {},
+      onDisconnected: ({required replaced}) => status.value = 'สายจบแล้ว',
+    ),
   );
   Future<void> call() async {
     try {
@@ -22,7 +26,7 @@ void main() {
       await room.connect(_access);
       status.value = 'อยู่ในสาย';
     } catch (_) {
-      status.value = 'โทรไม่สำเร็จ';
+      if (status.value == 'กำลังโทร') status.value = 'โทรไม่สำเร็จ';
       await room.close();
     }
   }
@@ -40,9 +44,9 @@ void main() {
                 const Text('เครื่องคนโทร (ทดสอบ)'),
                 Text(text),
                 FilledButton(
-                  onPressed: () async {
-                    await room.close();
+                  onPressed: () {
                     status.value = 'วางสายแล้ว';
+                    room.close();
                   },
                   child: const Text('วางสาย'),
                 ),

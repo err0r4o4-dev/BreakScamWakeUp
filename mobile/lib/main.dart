@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'src/audio_room.dart';
 import 'src/call_api.dart';
 import 'src/call_controller.dart';
+import 'src/livekit_engine.dart';
 import 'src/screens.dart';
 
 const _apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://127.0.0.1:8080');
@@ -16,5 +16,5 @@ void main() {
   if (_userToken.isEmpty) throw StateError('DEV_USER_TOKEN is not set: see mobile/README.md');
   WidgetsFlutterBinding.ensureInitialized();
   disableLogging(); // the LiveKit SDK can log room tokens
-  runApp(CallApp(CallController(HttpCallApi(Uri.parse(_apiUrl), _userToken), LiveKitAudioRoom.new)..start()));
+  runApp(CallApp(CallController(HttpCallApi(Uri.parse(_apiUrl), _userToken), openLiveKitRoom)..start()));
 }

@@ -72,8 +72,12 @@ class _IncomingScreenState extends State<IncomingScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(HapticFeedback.vibrate());
-    _vibrate = Timer.periodic(const Duration(seconds: 2), (_) => HapticFeedback.vibrate());
+    _ring();
+    _vibrate = Timer.periodic(const Duration(seconds: 2), (_) => _ring());
+  }
+
+  void _ring() {
+    if (widget.controller.call?.active == false) unawaited(HapticFeedback.vibrate());
   }
 
   @override
@@ -315,6 +319,7 @@ class _Notice extends StatelessWidget {
       CallNotice.microphone => ('ยังรับสายไม่ได้', 'อนุญาตให้แอปใช้ไมโครโฟน แล้วกดรับสายอีกครั้ง'),
       CallNotice.failed => ('เชื่อมต่อสายไม่สำเร็จ', 'กดรับสายเพื่อลองอีกครั้ง'),
       CallNotice.ended => ('สายนี้จบแล้ว', 'ไม่มีใครได้ยินคุณแล้ว'),
+      CallNotice.moved => ('คุณคุยสายนี้อยู่ที่อีกเครื่อง', 'กดกลับเข้าสายถ้าต้องการย้ายมาเครื่องนี้'),
       CallNotice.lost => ('สายหลุด', 'เชื่อมต่อใหม่ไม่สำเร็จ'),
     };
     return _StatusCard(

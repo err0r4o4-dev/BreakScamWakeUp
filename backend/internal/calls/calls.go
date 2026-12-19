@@ -26,6 +26,8 @@ const (
 	RingTimeout = 45 * time.Second
 	// Retention is how long a finished call may stay in memory (docs/adr/0004).
 	Retention = time.Hour
+	// closeTimeout keeps a hung media provider from blocking everything else.
+	closeTimeout = 5 * time.Second
 )
 
 var (
@@ -43,11 +45,17 @@ type Call struct {
 	AnsweredAt  *time.Time
 	EndedAt     *time.Time
 
-	callerSID string
-	roomOpen  bool
+	caller   Connection
+	roomOpen bool
 }
 
 func (c *Call) finished() bool { return c.Status != Ringing && c.Status != Active }
+
+// Connection is one time the caller joined the room. A caller who reconnects gets a new one.
+type Connection struct {
+	SID      string
+	JoinedAt time.Time
+}
 
 // Access lets one participant join one room.
 type Access struct {
@@ -69,19 +77,26 @@ type Service struct {
 	mu     sync.Mutex
 	byID   map[uuid.UUID]*Call
 	byRoom map[string]*Call
+	// gone holds closed rooms and connections that left, because events may arrive late or twice.
+	gone map[string]time.Time
 }
 
 func NewService(rooms Rooms, now func() time.Time) *Service {
-	return &Service{rooms: rooms, now: now, byID: map[uuid.UUID]*Call{}, byRoom: map[string]*Call{}}
+	return &Service{rooms: rooms, now: now, byID: map[uuid.UUID]*Call{}, byRoom: map[string]*Call{}, gone: map[string]time.Time{}}
 }
 
 // CallerJoined starts ringing. Repeated events for one room never create a second call.
-func (s *Service) CallerJoined(owner uuid.UUID, room, callerSID string, phone *string) error {
+func (s *Service) CallerJoined(owner uuid.UUID, room string, caller Connection, phone *string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	_, left := s.gone[caller.SID]
+	_, closed := s.gone[room]
+	if left || closed {
+		return nil
+	}
 	if c := s.byRoom[room]; c != nil {
-		if !c.finished() {
-			c.callerSID = callerSID // the caller reconnected
+		if !c.finished() && !caller.JoinedAt.Before(c.caller.JoinedAt) {
+			c.caller = caller // the caller reconnected
 		}
 		return nil
 	}
@@ -90,7 +105,7 @@ func (s *Service) CallerJoined(owner uuid.UUID, room, callerSID string, phone *s
 		return err
 	}
 	c := &Call{ID: id, UserID: owner, Room: room, CallerPhone: phone, Status: Ringing,
-		StartedAt: s.now(), callerSID: callerSID, roomOpen: true}
+		StartedAt: s.now(), caller: caller, roomOpen: true}
 	s.byID[id], s.byRoom[room] = c, c
 	return nil
 }
@@ -98,8 +113,9 @@ func (s *Service) CallerJoined(owner uuid.UUID, room, callerSID string, phone *s
 // CallerLeft finishes the call, unless the event is about a connection the caller already replaced.
 func (s *Service) CallerLeft(ctx context.Context, room, callerSID string) error {
 	s.mu.Lock()
+	s.gone[callerSID] = s.now()
 	c := s.byRoom[room]
-	if c == nil || c.callerSID != callerSID {
+	if c == nil || c.caller.SID != callerSID {
 		s.mu.Unlock()
 		return nil
 	}
@@ -112,6 +128,7 @@ func (s *Service) CallerLeft(ctx context.Context, room, callerSID string) error 
 func (s *Service) RoomClosed(room string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.gone[room] = s.now()
 	if c := s.byRoom[room]; c != nil {
 		s.hangUp(c)
 		c.roomOpen = false
@@ -210,6 +227,11 @@ func (s *Service) Sweep(ctx context.Context) error {
 			delete(s.byRoom, c.Room)
 		}
 	}
+	for key, at := range s.gone {
+		if now.Sub(at) >= Retention {
+			delete(s.gone, key)
+		}
+	}
 	s.mu.Unlock()
 	var errs []error
 	for _, c := range open {
@@ -249,6 +271,8 @@ func (s *Service) closeRoom(ctx context.Context, c *Call) error {
 	if !open {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, closeTimeout)
+	defer cancel()
 	if err := s.rooms.Close(ctx, c.Room); err != nil {
 		return err
 	}

@@ -14,6 +14,10 @@ import (
 )
 
 func main() {
+	if os.Getenv("APP_ENV") != "development" {
+		fmt.Fprintln(os.Stderr, "error: APP_ENV must be development")
+		os.Exit(1)
+	}
 	server, public := os.Getenv("LIVEKIT_URL"), os.Getenv("LIVEKIT_PUBLIC_URL")
 	if server == "" {
 		server = "http://127.0.0.1:7880"

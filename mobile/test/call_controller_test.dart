@@ -148,7 +148,7 @@ void main() {
   test('losing the room rejoins while the call is still active', () async {
     await talk();
     await c.setMuted(true);
-    rooms.single.callbacks.onDisconnected();
+    rooms.single.callbacks.onDisconnected(replaced: false);
     await pumpEventQueue();
     expect(c.phase, CallPhase.talking);
     expect(rooms, hasLength(2));
@@ -159,7 +159,7 @@ void main() {
   test('losing the room ends the call when the backend says it is over', () async {
     await talk();
     api.answerError = const CallGone();
-    rooms.single.callbacks.onDisconnected();
+    rooms.single.callbacks.onDisconnected(replaced: false);
     await pumpEventQueue();
     expect(c.phase, CallPhase.idle);
     expect(c.notice, CallNotice.ended);
@@ -168,7 +168,7 @@ void main() {
   test('rejoining stops after a few failures', () async {
     await talk();
     api.answerError = Exception('offline');
-    rooms.single.callbacks.onDisconnected();
+    rooms.single.callbacks.onDisconnected(replaced: false);
     await pumpEventQueue(times: 100);
     expect(c.phase, CallPhase.idle);
     expect(c.notice, CallNotice.lost);
@@ -198,5 +198,36 @@ void main() {
     expect(c.weak, isTrue);
     rooms.single.callbacks.onReconnecting(false);
     expect(c.weak, isFalse);
+  });
+
+  test('a call taken over by another device is not taken back by itself', () async {
+    await talk();
+    rooms.single.callbacks.onDisconnected(replaced: true);
+    await pumpEventQueue();
+    await c.refresh();
+    expect(rooms, hasLength(1));
+    expect(rooms.single.closed, isTrue);
+    expect(c.phase, CallPhase.incoming);
+    expect(c.notice, CallNotice.moved);
+    expect(api.log, ['answer call-1'], reason: 'the other device is still talking');
+  });
+
+  test('a rejoin does not open the microphone for a finished call', () async {
+    await talk();
+    api.answerError = const CallGone();
+    rooms.single.callbacks.onDisconnected(replaced: false);
+    await pumpEventQueue();
+    expect(rooms, hasLength(2));
+    expect(rooms.last.prepared, isFalse);
+  });
+
+  test('dispose stops a pending rejoin', () async {
+    await talk();
+    api.answerError = Exception('offline');
+    rooms.single.callbacks.onDisconnected(replaced: false);
+    c.dispose();
+    await pumpEventQueue(times: 100);
+    expect(rooms.every((r) => r.closed), isTrue);
+    expect(rooms.length, lessThanOrEqualTo(2));
   });
 }
