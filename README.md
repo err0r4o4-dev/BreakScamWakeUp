@@ -50,3 +50,4 @@
 | [docs/PLANS.md](docs/PLANS.md) | แผนพัฒนา |
 | [docs/adr/](docs/adr/) | เหตุผลของการตัดสินใจหลัก |
 | [TODO.md](TODO.md) | งานปัจจุบัน |
+
