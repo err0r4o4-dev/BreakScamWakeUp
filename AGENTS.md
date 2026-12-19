@@ -27,8 +27,8 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 | Call media and rooms | LiveKit | Confirmed |
 | Phone number and SIP trunk | Twilio | Route confirmed, untested |
 | AI worker | Python with LiveKit Agents | Confirmed |
-| Speech to text | Deepgram Nova-3 | Proposed |
-| Scam analysis | Claude Haiku 5.5 | Proposed |
+| Speech to text | Deepgram Nova-3 | Confirmed as starting default, untested with Thai audio |
+| Scam analysis | 9router combo `LLM-Model`, name set through configuration | Confirmed as development default; production provider not chosen |
 | Database / cache | PostgreSQL 18 / Redis | Proposed |
 
 - Do not implement a `Proposed` choice as final without user confirmation.

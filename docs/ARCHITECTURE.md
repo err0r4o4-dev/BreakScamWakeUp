@@ -118,7 +118,7 @@ stateDiagram-v2
 |---|---|---|
 | สายเข้า | แอปโทรหาแอป | โอนสายผ่าน Twilio |
 | LiveKit | รันในเครื่อง | LiveKit Cloud หรือ server เอง (ยังไม่เลือก) |
-| โมเดล | 9router ด้วยข้อมูลจำลอง | API ทางการ |
+| โมเดล | combo `LLM-Model` ผ่าน 9router ด้วยข้อมูลจำลอง | API ทางการ (ยังไม่เลือก) |
 
 ถ้าดูแล LiveKit SIP เอง ต้องมี public IP, Redis และเปิด port 5060 กับ 10000–20000 ตาม[คู่มือ LiveKit](https://docs.livekit.io/home/self-hosting/sip-server/)
 
