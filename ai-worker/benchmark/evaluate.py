@@ -34,6 +34,12 @@ def _number(value, kinds):
     return isinstance(value, kinds) and not isinstance(value, bool)
 
 
+def valid_output(risk, tactics):
+    return (isinstance(risk, str) and risk in dataset.RISKS and isinstance(tactics, list)
+            and all(isinstance(t, str) and t in dataset.TACTICS for t in tactics)
+            and len(set(tactics)) == len(tactics))
+
+
 def check_predictions(convs, rows):
     """Return {id: [prediction per window]}. Invalid model output becomes unknown; a bad file raises."""
     expected = {(c["id"], w) for c in convs for w in range(1, len(c["windows"]) + 1)}
@@ -50,9 +56,7 @@ def check_predictions(convs, rows):
         if latency is not None and not (_number(latency, (int, float)) and math.isfinite(latency) and latency >= 0):
             raise ValueError(f"row {n}: latencyMs must be a non-negative number or null")
         risk, tactics = row.get("risk"), row.get("tactics")
-        valid = (isinstance(risk, str) and risk in dataset.RISKS and isinstance(tactics, list)
-                 and all(isinstance(t, str) and t in dataset.TACTICS for t in tactics)
-                 and len(set(tactics)) == len(tactics))
+        valid = valid_output(risk, tactics)
         seen[key] = {"risk": risk if valid else "unknown", "tactics": tactics if valid else [], "latencyMs": latency}
     if missing := expected - seen.keys():
         raise ValueError(f"{len(missing)} windows have no prediction, first: {min(missing)}")

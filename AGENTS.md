@@ -23,7 +23,7 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 | Layer | Tool | Status |
 | --- | --- | --- |
 | Mobile | Flutter / Dart | Confirmed |
-| Backend | Go | Confirmed |
+| Backend | Go with Chi | Confirmed |
 | Call media and rooms | LiveKit | Confirmed |
 | Phone number and SIP trunk | Twilio | Route confirmed, untested |
 | AI worker | Python with LiveKit Agents | Confirmed |
@@ -84,6 +84,7 @@ Only `docs/` and `ai-worker/benchmark/` exist today. Create the other directorie
 
 - Follow `docs/SECURITY.md`.
 - Never write call audio to disk, a database, object storage, or logs.
+- Do not keep call history. Delete call, assessment, and intervention records after the call as described in `docs/adr/0004-do-not-keep-call-history.md`.
 - Never log transcripts, full phone numbers, one-time codes, or tokens.
 - Use synthetic conversations in tests and provider evaluations. Do not use a real person's call.
 - Read secrets from environment variables. Commit placeholders only.
