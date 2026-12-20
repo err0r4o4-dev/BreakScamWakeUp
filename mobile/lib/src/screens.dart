@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'analysis_view.dart';
+import 'call_api.dart';
 import 'call_controller.dart';
 import 'theme.dart';
 
@@ -111,14 +113,25 @@ class _IncomingScreenState extends State<IncomingScreen> {
         const _Avatar(LucideIcons.user),
         _Title(_callerName(controller)),
         _Subtitle(LucideIcons.phoneCall, active ? 'สายนี้ยังคุยค้างอยู่' : 'สายเรียกเข้า'),
-        const _NotAnalyzed(),
+        if (controller.call?.analysis case Analysis.starting || Analysis.active)
+          const _StatusCard(
+            icon: LucideIcons.audioLines,
+            title: 'AI ยังฟังสายนี้อยู่',
+            detail: 'กลับเข้าสายเพื่อหยุดวิเคราะห์',
+          )
+        else
+          const _StatusCard(
+            icon: LucideIcons.micOff,
+            title: 'AI ไม่ได้ฟังสายนี้',
+            detail: 'เริ่มวิเคราะห์ได้หลังรับสาย',
+          ),
         if (controller.notice case final notice?) _Notice(notice),
       ],
     );
   }
 }
 
-/// C2 in docs/UI_DESIGN_BRIEF.md, with only the controls that work today.
+/// C2 in docs/UI_DESIGN_BRIEF.md, with only the controls that work today, and D1 at the top when the risk is serious.
 class TalkingScreen extends StatelessWidget {
   const TalkingScreen(this.controller, {super.key});
 
@@ -128,6 +141,7 @@ class TalkingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return _Page(
+      key: ValueKey(controller.warning), // a new warning is in view, wherever the user had scrolled
       actions: [
         _WideButton(
           icon: LucideIcons.phoneOff,
@@ -138,7 +152,7 @@ class TalkingScreen extends StatelessWidget {
         ),
       ],
       children: [
-        const _Avatar(LucideIcons.user),
+        if (controller.warning) RiskWarning(controller) else const _Avatar(LucideIcons.user),
         _Title(_callerName(controller)),
         if (controller.talkingSince case final since?)
           _Elapsed(since)
@@ -151,8 +165,8 @@ class TalkingScreen extends StatelessWidget {
             detail: 'กำลังเชื่อมต่อใหม่',
             warning: true,
           ),
-        const _NotAnalyzed(),
-        if (controller.phase == CallPhase.talking)
+        if (controller.phase == CallPhase.talking) ...[
+          AnalysisCard(controller),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,6 +185,7 @@ class TalkingScreen extends StatelessWidget {
               ),
             ],
           ),
+        ],
       ],
     );
   }
@@ -180,7 +195,7 @@ String _callerName(CallController controller) => controller.call?.callerPhone ??
 
 /// Scrolls its content and keeps the actions on screen at any text size.
 class _Page extends StatelessWidget {
-  const _Page({required this.children, this.actions = const []});
+  const _Page({super.key, required this.children, this.actions = const []});
 
   final List<Widget> children, actions;
 
@@ -295,17 +310,6 @@ class _ElapsedState extends State<_Elapsed> {
     String two(int n) => '$n'.padLeft(2, '0');
     return _Subtitle(LucideIcons.phoneCall, '${two(seconds ~/ 60)}:${two(seconds % 60)}');
   }
-}
-
-class _NotAnalyzed extends StatelessWidget {
-  const _NotAnalyzed();
-
-  @override
-  Widget build(BuildContext context) => const _StatusCard(
-    icon: LucideIcons.micOff,
-    title: 'AI ไม่ได้ฟังสายนี้',
-    detail: 'ยังไม่ได้เปิดการวิเคราะห์',
-  );
 }
 
 class _Notice extends StatelessWidget {

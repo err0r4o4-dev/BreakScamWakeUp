@@ -6,12 +6,14 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"breakscamwakeup/backend/internal/calls"
+	"breakscamwakeup/backend/internal/risk"
 	"breakscamwakeup/backend/internal/rooms"
 
 	"github.com/go-chi/chi/v5"
@@ -22,7 +24,12 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-const maxWebhookBytes = 1 << 20
+const (
+	maxWebhookBytes = 1 << 20
+	maxWorkerBytes  = 4 << 10
+)
+
+var errInvalid = errors.New("invalid request")
 
 type Config struct {
 	Calls *calls.Service
@@ -54,7 +61,12 @@ func New(cfg Config) http.Handler {
 		r.Post("/{callId}/answer", a.withCall(a.answer))
 		r.Post("/{callId}/decline", a.withCall(a.decline))
 		r.Post("/{callId}/end", a.withCall(a.end))
+		r.Post("/{callId}/analysis/start", a.withCall(a.startAnalysis))
+		r.Post("/{callId}/analysis/stop", a.withCall(a.stopAnalysis))
 	})
+	// The service checks the worker's token, because each token belongs to one call.
+	r.Post("/internal/v1/calls/{callId}/assessments", a.withCall(a.assess))
+	r.Put("/internal/v1/calls/{callId}/analysis-status", a.withCall(a.workerStatus))
 	return r
 }
 
@@ -111,6 +123,10 @@ func (a *api) withCall(h func(http.ResponseWriter, *http.Request, uuid.UUID) err
 			fail(w, r, http.StatusNotFound)
 		case errors.Is(err, calls.ErrConflict):
 			fail(w, r, http.StatusConflict)
+		case errors.Is(err, calls.ErrWorker):
+			fail(w, r, http.StatusUnauthorized)
+		case errors.Is(err, errInvalid):
+			fail(w, r, http.StatusUnprocessableEntity)
 		default:
 			a.unexpected(w, r, err)
 		}
@@ -128,7 +144,8 @@ func (a *api) list(w http.ResponseWriter, _ *http.Request) {
 func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 	c, err := a.Calls.Get(a.UserID, id)
 	if err == nil {
-		write(w, http.StatusOK, map[string]any{"call": summary(c), "tactics": []string{}, "activeInterventionId": nil})
+		tactics := append([]risk.Tactic{}, c.Risk.Tactics...) // never null
+		write(w, http.StatusOK, map[string]any{"call": summary(c), "tactics": tactics, "activeInterventionId": nil})
 	}
 	return err
 }
@@ -147,6 +164,80 @@ func (a *api) decline(w http.ResponseWriter, r *http.Request, id uuid.UUID) erro
 
 func (a *api) end(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
 	return noContent(w, a.Calls.End(r.Context(), a.UserID, id))
+}
+
+func (a *api) startAnalysis(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	c, err := a.Calls.StartAnalysis(r.Context(), a.UserID, id)
+	if err == nil {
+		write(w, http.StatusAccepted, summary(c))
+	}
+	return err
+}
+
+func (a *api) stopAnalysis(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	c, err := a.Calls.StopAnalysis(r.Context(), a.UserID, id)
+	if err == nil {
+		write(w, http.StatusOK, summary(c))
+	}
+	return err
+}
+
+func (a *api) workerStatus(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	var in struct {
+		Status calls.AnalysisStatus `json:"status"`
+	}
+	err := decode(w, r, &in)
+	if err == nil && in.Status != calls.AnalysisActive && in.Status != calls.AnalysisUnavailable {
+		err = errInvalid
+	}
+	if err != nil {
+		return err
+	}
+	return noContent(w, a.Calls.WorkerStatus(id, bearer(r), in.Status == calls.AnalysisActive))
+}
+
+func (a *api) assess(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	var in struct {
+		Sequence      int           `json:"sequence"`
+		Risk          risk.Level    `json:"risk"`
+		Tactics       []risk.Tactic `json:"tactics"`
+		Model         *string       `json:"model"`
+		PromptVersion *string       `json:"promptVersion"`
+		LatencyMs     *int          `json:"latencyMs"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	ok := in.Sequence >= 1 && in.Risk.Valid() && in.Tactics != nil && in.Model != nil && in.PromptVersion != nil &&
+		in.LatencyMs != nil && *in.LatencyMs >= 0
+	seen := map[risk.Tactic]bool{}
+	for _, t := range in.Tactics {
+		ok = ok && t.Valid() && !seen[t]
+		seen[t] = true
+	}
+	if !ok {
+		return errInvalid
+	}
+	if err := a.Calls.Assess(id, bearer(r), risk.Assessment{Sequence: in.Sequence, Risk: in.Risk, Tactics: in.Tactics}); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusAccepted)
+	return nil
+}
+
+// decode refuses unknown fields, so a worker can never send anything that was said.
+func decode(w http.ResponseWriter, r *http.Request, into any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxWorkerBytes))
+	d.DisallowUnknownFields()
+	if d.Decode(into) != nil || d.Decode(&struct{}{}) != io.EOF {
+		return errInvalid
+	}
+	return nil
+}
+
+func bearer(r *http.Request) string {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return token
 }
 
 func noContent(w http.ResponseWriter, err error) error {
@@ -209,22 +300,21 @@ func (a *api) ready(w http.ResponseWriter, r *http.Request) {
 }
 
 type callSummary struct {
-	ID             uuid.UUID    `json:"id"`
-	CallerPhone    *string      `json:"callerPhone"`
-	CallerLabel    *string      `json:"callerLabel"`
-	Status         calls.Status `json:"status"`
-	AnalysisStatus string       `json:"analysisStatus"`
-	CurrentRisk    string       `json:"currentRisk"`
-	MaxRisk        string       `json:"maxRisk"`
-	StartedAt      time.Time    `json:"startedAt"`
-	AnsweredAt     *time.Time   `json:"answeredAt"`
-	EndedAt        *time.Time   `json:"endedAt"`
+	ID             uuid.UUID            `json:"id"`
+	CallerPhone    *string              `json:"callerPhone"`
+	CallerLabel    *string              `json:"callerLabel"`
+	Status         calls.Status         `json:"status"`
+	AnalysisStatus calls.AnalysisStatus `json:"analysisStatus"`
+	CurrentRisk    risk.Level           `json:"currentRisk"`
+	MaxRisk        risk.Level           `json:"maxRisk"`
+	StartedAt      time.Time            `json:"startedAt"`
+	AnsweredAt     *time.Time           `json:"answeredAt"`
+	EndedAt        *time.Time           `json:"endedAt"`
 }
 
-// summary reports analysis as off and risk as unknown, because no analysis exists yet.
 func summary(c calls.Call) callSummary {
-	return callSummary{ID: c.ID, CallerPhone: c.CallerPhone, Status: c.Status, AnalysisStatus: "off",
-		CurrentRisk: "unknown", MaxRisk: "unknown", StartedAt: c.StartedAt.UTC(),
+	return callSummary{ID: c.ID, CallerPhone: c.CallerPhone, Status: c.Status, AnalysisStatus: c.Analysis,
+		CurrentRisk: c.Risk.Current, MaxRisk: c.Risk.Max, StartedAt: c.StartedAt.UTC(),
 		AnsweredAt: utc(c.AnsweredAt), EndedAt: utc(c.EndedAt)}
 }
 

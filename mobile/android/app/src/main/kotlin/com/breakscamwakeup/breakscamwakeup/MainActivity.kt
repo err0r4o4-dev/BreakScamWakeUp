@@ -3,8 +3,12 @@ package com.breakscamwakeup.breakscamwakeup
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.window.OnBackInvokedDispatcher
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -36,7 +40,12 @@ class MainActivity : FlutterActivity() {
                     when (call.method) {
                         // Not startForegroundService: hanging up before the service runs would then crash the app.
                         "hold" -> startService(service)
-                        "release" -> stopService(service)
+                        "release" -> {
+                            vibrator.cancel()
+                            stopService(service)
+                        }
+                        "warn" -> warn(urgent = call.arguments == true)
+                        "calm" -> vibrator.cancel()
                         else -> return@setMethodCallHandler result.notImplemented()
                     }
                     result.success(null)
@@ -46,8 +55,30 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    @Suppress("DEPRECATION") // VibratorManager needs Android 12
+    private val vibrator by lazy { getSystemService(VIBRATOR_SERVICE) as Vibrator }
+
+    /** Alarm usage, because Android can drop ordinary vibration from an app that is off screen. */
+    @Suppress("DEPRECATION")
+    private fun warn(urgent: Boolean) {
+        val pattern = longArrayOf(0, 600, 200, 600, 1000)
+        val repeat = if (urgent) 0 else -1
+        val alarm = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        if (Build.VERSION.SDK_INT >= 33) {
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(pattern, repeat),
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
+            )
+        } else if (Build.VERSION.SDK_INT >= 26) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, repeat), alarm)
+        } else {
+            vibrator.vibrate(pattern, repeat, alarm)
+        }
+    }
+
     // The call lives in this engine, so nothing may claim a call is on after it is gone.
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        vibrator.cancel()
         stopService(Intent(this, CallService::class.java))
         super.cleanUpFlutterEngine(flutterEngine)
     }

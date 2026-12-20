@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: BreakScamWakeUp API
   version: 0.1.0-draft
-  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น analysis, alert-response, feedback, interventions), webhook ของ LiveKit, /healthz และ /readyz
+  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น alert-response, feedback, interventions), /internal/v1/calls, webhook ของ LiveKit, /healthz และ /readyz
 servers:
 - url: http://localhost:8080
   description: Local
@@ -842,6 +842,7 @@ paths:
       tags:
       - Calls
       summary: เริ่มวิเคราะห์
+      description: ใช้ได้เฉพาะสายที่กำลังคุย เรียกซ้ำระหว่างวิเคราะห์อยู่จะไม่เพิ่ม worker
       parameters:
       - name: callId
         in: path
@@ -871,6 +872,7 @@ paths:
       tags:
       - Calls
       summary: หยุดวิเคราะห์
+      description: ไม่รับผลจาก worker ทันที แล้วนำ worker ออกจากห้อง
       parameters:
       - name: callId
         in: path
@@ -1144,6 +1146,7 @@ paths:
       tags:
       - Internal
       summary: แจ้งสถานะ worker
+      description: ส่งทุก 5 วินาที ถ้าเงียบเกิน 15 วินาที สถานะเป็น unavailable
       parameters:
       - name: callId
         in: path
@@ -1237,7 +1240,7 @@ components:
     workerAuth:
       type: http
       scheme: bearer
-      description: token ภายในของ AI worker
+      description: token สุ่มที่ใช้ได้กับสายเดียว จนกว่าจะหยุดวิเคราะห์หรือจบสาย ถ้าตอบ 401 worker ต้องออกจากสาย
     livekitWebhook:
       type: apiKey
       in: header
@@ -1799,6 +1802,7 @@ components:
           $ref: '#/components/schemas/AnalysisStatus'
         currentRisk:
           $ref: '#/components/schemas/RiskLevel'
+          description: ระดับที่ให้แอปแสดง หลังผ่าน risk policy
         maxRisk:
           $ref: '#/components/schemas/RiskLevel'
         startedAt:

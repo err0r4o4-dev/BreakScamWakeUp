@@ -3,6 +3,7 @@ package rooms
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -20,18 +21,22 @@ const (
 	CallerIdentity = "caller"
 	// CallPrefix starts the name of every room that holds a call.
 	CallPrefix = "call-"
+	// WorkerName must match AGENT_NAME in ai-worker/worker/main.py.
+	WorkerName = "scam-analysis"
 	// tokenTTL only limits joining. LiveKit renews the token while a participant stays connected.
 	tokenTTL = 5 * time.Minute
 )
 
 type LiveKit struct {
 	client                 *lksdk.RoomServiceClient
+	workers                *lksdk.AgentDispatchClient
 	publicURL, key, secret string
 }
 
 // New takes the URL this server uses and the URL apps use, which differ when apps run on other devices.
 func New(serverURL, publicURL, key, secret string) *LiveKit {
-	return &LiveKit{lksdk.NewRoomServiceClient(serverURL, key, secret), publicURL, key, secret}
+	return &LiveKit{lksdk.NewRoomServiceClient(serverURL, key, secret),
+		lksdk.NewAgentDispatchServiceClient(serverURL, key, secret), publicURL, key, secret}
 }
 
 func (l *LiveKit) Access(room string, user uuid.UUID) (calls.Access, error) {
@@ -59,6 +64,25 @@ func (l *LiveKit) access(room, identity string) (calls.Access, error) {
 
 func (l *LiveKit) Close(ctx context.Context, room string) error {
 	_, err := l.client.DeleteRoom(ctx, &livekit.DeleteRoomRequest{Room: room})
+	return ignoreGone(err)
+}
+
+// StartWorker passes the job as metadata, which only the worker that takes it can read.
+func (l *LiveKit) StartWorker(ctx context.Context, room string, job calls.Job) (string, error) {
+	metadata, err := json.Marshal(map[string]string{"callId": job.CallID.String(), "user": job.UserID.String(), "token": job.Token})
+	if err != nil {
+		return "", err
+	}
+	d, err := l.workers.CreateDispatch(ctx, &livekit.CreateAgentDispatchRequest{AgentName: WorkerName, Room: room, Metadata: string(metadata)})
+	return d.GetId(), err
+}
+
+func (l *LiveKit) StopWorker(ctx context.Context, room, id string) error {
+	_, err := l.workers.DeleteDispatch(ctx, &livekit.DeleteAgentDispatchRequest{DispatchId: id, Room: room})
+	return ignoreGone(err)
+}
+
+func ignoreGone(err error) error {
 	var e twirp.Error
 	if errors.As(err, &e) && e.Code() == twirp.NotFound {
 		return nil

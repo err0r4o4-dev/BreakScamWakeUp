@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"breakscamwakeup/backend/internal/risk"
+
 	"github.com/google/uuid"
 )
 
@@ -45,8 +47,12 @@ type Call struct {
 	AnsweredAt  *time.Time
 	EndedAt     *time.Time
 
+	Analysis AnalysisStatus
+	Risk     risk.State
+
 	caller   Connection
 	roomOpen bool
+	run      *run
 }
 
 func (c *Call) finished() bool { return c.Status != Ringing && c.Status != Active }
@@ -64,10 +70,13 @@ type Access struct {
 	ExpiresAt time.Time
 }
 
-// Rooms is the media provider. Close must succeed when the room is already gone.
+// Rooms is the media provider. Close and StopWorker must succeed when their target is already gone.
 type Rooms interface {
 	Access(room string, user uuid.UUID) (Access, error)
 	Close(ctx context.Context, room string) error
+	// StartWorker asks a worker to listen to the room. StopWorker takes the returned id.
+	StartWorker(ctx context.Context, room string, job Job) (string, error)
+	StopWorker(ctx context.Context, room, id string) error
 }
 
 type Service struct {
@@ -105,7 +114,7 @@ func (s *Service) CallerJoined(owner uuid.UUID, room string, caller Connection, 
 		return err
 	}
 	c := &Call{ID: id, UserID: owner, Room: room, CallerPhone: phone, Status: Ringing,
-		StartedAt: s.now(), caller: caller, roomOpen: true}
+		StartedAt: s.now(), Analysis: AnalysisOff, Risk: risk.New(), caller: caller, roomOpen: true}
 	s.byID[id], s.byRoom[room] = c, c
 	return nil
 }
@@ -145,6 +154,7 @@ func (s *Service) List(user uuid.UUID) []Call {
 	out := []Call{}
 	for _, c := range s.byID {
 		if c.UserID == user && !c.finished() {
+			s.checkWorker(c)
 			out = append(out, *c)
 		}
 	}
@@ -246,6 +256,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 
 func (s *Service) owned(user, id uuid.UUID) (*Call, error) {
 	if c := s.byID[id]; c != nil && c.UserID == user {
+		s.checkWorker(c)
 		return c, nil
 	}
 	return nil, ErrNotFound
@@ -264,6 +275,10 @@ func (s *Service) finish(c *Call, status Status) {
 	if !c.finished() {
 		now := s.now()
 		c.Status, c.EndedAt = status, &now
+		if c.run != nil { // the worker leaves with the room
+			c.run, c.Analysis = nil, AnalysisStopped
+			c.Risk.Silence()
+		}
 	}
 }
 

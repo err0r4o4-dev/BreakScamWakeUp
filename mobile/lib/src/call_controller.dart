@@ -36,6 +36,14 @@ class CallController extends ChangeNotifier {
   bool weak = false, muted = false, speaker = false;
   DateTime? talkingSince;
 
+  /// Codes behind the current risk. Empty when there are none, or they could not be read.
+  List<String> tactics = const [];
+
+  /// True from the moment the risk becomes serious until the user answers the warning.
+  bool warning = false;
+  bool changingAnalysis = false;
+  Risk _warned = Risk.unknown;
+
   AudioRoom? _room;
 
   /// Rooms share the device's microphone and sound routing, so one must finish closing before the next opens.
@@ -77,9 +85,23 @@ class CallController extends ChangeNotifier {
       if (next == null && notice != null && notice != CallNotice.lost) notice = CallNotice.ended;
       call = next;
       phase = next == null ? CallPhase.idle : CallPhase.incoming;
-    } else if (call case final current? when weak && !calls.any((c) => c.id == current.id)) {
-      // The SDK keeps retrying a room that is gone. Working audio is left alone: a restarted backend forgets calls.
-      _finish(current, CallNotice.ended);
+    } else if (call case final current?) {
+      final latest = calls.where((c) => c.id == current.id).firstOrNull;
+      if (latest != null) {
+        await _follow(latest);
+      } else if (weak) {
+        // The SDK keeps retrying a room that is gone. Working audio is left alone: a restarted backend forgets calls.
+        _finish(current, CallNotice.ended);
+      } else {
+        // Nobody can say that the AI still listens. A warning that was given still holds.
+        call = Call(
+          id: current.id,
+          callerPhone: current.callerPhone,
+          active: true,
+          analysis: current.analysis == Analysis.off ? Analysis.off : Analysis.unavailable,
+          risk: _warned,
+        );
+      }
     }
     _changed();
   }
@@ -132,6 +154,54 @@ class CallController extends ChangeNotifier {
       speaker = !value;
       _changed();
     }
+  }
+
+  Future<void> _follow(Call latest) async {
+    call = latest;
+    if (latest.risk.index >= Risk.high.index && latest.risk.index > _warned.index) {
+      _warned = latest.risk;
+      warning = true;
+      _bestEffort(_background.warn(urgent: latest.risk == Risk.critical));
+    }
+    if (latest.risk.index < Risk.medium.index) {
+      tactics = const [];
+      return;
+    }
+    _changed(); // the warning does not wait for its reasons
+    try {
+      final found = await _api.tactics(latest.id);
+      if (call?.id == latest.id) tactics = found;
+    } catch (_) {
+      // The level matters more than the reasons, and the next check asks again.
+    }
+  }
+
+  /// The user read the warning and goes on talking.
+  void dismissWarning() {
+    warning = false;
+    _bestEffort(_background.calm());
+    _changed();
+  }
+
+  Future<void> setAnalyzing(bool value) async {
+    final target = call;
+    if (target == null || changingAnalysis) return;
+    changingAnalysis = true;
+    _changed();
+    try {
+      await (value ? _api.startAnalysis(target.id) : _api.stopAnalysis(target.id));
+    } catch (_) {
+      // The state read below tells the user what is true now.
+    }
+    changingAnalysis = false;
+    await refresh();
+  }
+
+  void _clearWarning() {
+    if (warning) _bestEffort(_background.calm());
+    warning = false;
+    _warned = Risk.unknown;
+    tactics = const [];
   }
 
   /// Returns without joining when the user leaves first.
@@ -203,7 +273,13 @@ class CallController extends ChangeNotifier {
   /// The call goes on elsewhere. Taking it back must be the user's choice, or two devices would fight over it.
   void _movedAway(Call target) {
     _closeRoom();
-    call = Call(id: target.id, callerPhone: target.callerPhone, active: true);
+    call = Call(
+      id: target.id,
+      callerPhone: target.callerPhone,
+      active: true,
+      analysis: call?.analysis ?? Analysis.off,
+      risk: call?.risk ?? Risk.unknown,
+    );
     talkingSince = null;
     weak = muted = speaker = false;
     _backToIncoming(target, CallNotice.moved);
@@ -231,6 +307,7 @@ class CallController extends ChangeNotifier {
     if (call?.id != target.id) return;
     _closeRoom();
     _bestEffort(_background.release());
+    _clearWarning();
     call = null;
     phase = CallPhase.idle;
     notice = reason;
@@ -242,6 +319,7 @@ class CallController extends ChangeNotifier {
   void _backToIncoming(Call target, CallNotice reason) {
     if (call?.id != target.id) return;
     _bestEffort(_background.release());
+    _clearWarning();
     phase = CallPhase.incoming;
     notice = reason;
     _changed();

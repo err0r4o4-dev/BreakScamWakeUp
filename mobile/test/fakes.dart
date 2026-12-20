@@ -7,11 +7,16 @@ import 'package:breakscamwakeup/src/call_api.dart';
 const ringing = Call(id: 'call-1', callerPhone: '02-XXX-XXXX', active: false);
 const active = Call(id: 'call-1', callerPhone: '02-XXX-XXXX', active: true);
 
+Call analyzed(Risk risk, [Analysis analysis = Analysis.active]) =>
+    Call(id: 'call-1', callerPhone: '02-XXX-XXXX', active: true, analysis: analysis, risk: risk);
+
 class FakeApi implements CallApi {
   List<Call> calls = [];
   final log = <String>[];
   Object? listError, answerError, declineError, endError;
   Completer<void>? answerGate, listGate;
+  Object? analysisError, tacticsError;
+  List<String> reasons = [];
 
   @override
   Future<List<Call>> list() async {
@@ -40,12 +45,34 @@ class FakeApi implements CallApi {
     log.add('end $id');
     if (endError case final e?) throw e;
   }
+
+  @override
+  Future<void> startAnalysis(String id) async {
+    log.add('start $id');
+    if (analysisError case final e?) throw e;
+  }
+
+  @override
+  Future<void> stopAnalysis(String id) async {
+    log.add('stop $id');
+    if (analysisError case final e?) throw e;
+  }
+
+  @override
+  Future<List<String>> tactics(String id) async {
+    if (tacticsError case final e?) throw e;
+    return reasons;
+  }
 }
 
 class FakeBackground implements BackgroundCall {
   Object? error;
   bool held = false;
   int holds = 0;
+
+  /// One entry per warning, true when urgent.
+  final warnings = <bool>[];
+  bool vibrating = false;
 
   @override
   Future<void> hold() async {
@@ -56,8 +83,21 @@ class FakeBackground implements BackgroundCall {
 
   @override
   Future<void> release() async {
-    held = false;
+    held = vibrating = false;
     if (error case final e?) throw e;
+  }
+
+  @override
+  Future<void> warn({required bool urgent}) async {
+    if (error case final e?) throw e;
+    warnings.add(urgent);
+    vibrating = true;
+  }
+
+  @override
+  Future<void> calm() async {
+    if (error case final e?) throw e;
+    vibrating = false;
   }
 }
 

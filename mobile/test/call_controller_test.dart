@@ -387,4 +387,86 @@ void main() {
     expect((c.muted, rooms.single.muted, c.speaker), (true, true, false));
     expect(c.phase, CallPhase.talking);
   });
+
+  group('analysis', () {
+    Future<void> see(Risk risk, [Analysis analysis = Analysis.active]) async {
+      api.calls = [analyzed(risk, analysis)];
+      await c.refresh();
+    }
+
+    test('starts and stops only when the user asks', () async {
+      await talk();
+      await c.refresh();
+      expect(api.log, ['answer call-1']);
+      await c.setAnalyzing(true);
+      await c.setAnalyzing(false);
+      expect(api.log, ['answer call-1', 'start call-1', 'stop call-1']);
+    });
+
+    test('a failure to start leaves the call alone', () async {
+      await talk();
+      api.analysisError = Exception('down');
+      api.calls = [analyzed(Risk.unknown, Analysis.unavailable)];
+      await c.setAnalyzing(true);
+      expect(c.phase, CallPhase.talking);
+      expect(c.changingAnalysis, isFalse);
+      expect(c.call!.analysis, Analysis.unavailable);
+      expect(rooms.single.closed, isFalse);
+    });
+
+    test('warns once per level, and again only when the risk rises', () async {
+      await talk();
+      api.reasons = ['fear'];
+      await see(Risk.medium);
+      expect((c.warning, c.tactics, background.warnings.length), (false, api.reasons, 0));
+      await see(Risk.high);
+      await see(Risk.high);
+      expect(c.warning, isTrue);
+      expect(background.warnings, [false]);
+      c.dismissWarning();
+      await see(Risk.high);
+      expect((c.warning, background.vibrating), (false, false));
+      await see(Risk.critical);
+      expect((c.warning, background.vibrating), (true, true));
+      expect(background.warnings, [false, true]);
+    });
+
+    test('hanging up ends the warning, and the next call can warn again', () async {
+      await talk();
+      api.reasons = ['fear'];
+      await see(Risk.critical);
+      await c.hangUp();
+      expect((c.warning, background.vibrating), (false, false));
+      expect(c.tactics, isEmpty);
+      api.calls = [const Call(id: 'call-2', callerPhone: null, active: false)];
+      await c.refresh();
+      await c.answer();
+      api.calls = [const Call(id: 'call-2', callerPhone: null, active: true, risk: Risk.high)];
+      await c.refresh();
+      expect(c.warning, isTrue);
+    });
+
+    test('warns even when the reasons or the vibration fail', () async {
+      await talk();
+      api.tacticsError = background.error = Exception('x');
+      await see(Risk.high);
+      expect(c.warning, isTrue);
+      expect(c.tactics, isEmpty);
+    });
+
+    test('a backend that forgot the call cannot vouch for the analysis', () async {
+      await talk();
+      await see(Risk.low);
+      api.calls = [];
+      await c.refresh();
+      expect(
+        (c.phase, c.call!.analysis, c.call!.risk),
+        (CallPhase.talking, Analysis.unavailable, Risk.unknown),
+      );
+      await see(Risk.high);
+      api.calls = [];
+      await c.refresh();
+      expect((c.warning, c.call!.risk), (true, Risk.high));
+    });
+  });
 }

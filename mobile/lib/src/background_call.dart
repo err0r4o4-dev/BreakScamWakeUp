@@ -5,8 +5,12 @@ abstract interface class BackgroundCall {
   /// Call while the app is on screen and the microphone is allowed: Android refuses later.
   Future<void> hold();
 
-  /// Safe to repeat, and without [hold].
+  /// Safe to repeat, and without [hold]. Also ends a warning.
   Future<void> release();
+
+  /// Vibrates, also while the app is off screen: once, or until [calm] when [urgent].
+  Future<void> warn({required bool urgent});
+  Future<void> calm();
 }
 
 class AndroidBackgroundCall implements BackgroundCall {
@@ -19,4 +23,10 @@ class AndroidBackgroundCall implements BackgroundCall {
 
   @override
   Future<void> release() => _channel.invokeMethod<void>('release');
+
+  @override
+  Future<void> warn({required bool urgent}) => _channel.invokeMethod<void>('warn', urgent);
+
+  @override
+  Future<void> calm() => _channel.invokeMethod<void>('calm');
 }
