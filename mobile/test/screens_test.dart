@@ -2,6 +2,7 @@ import 'package:breakscamwakeup/src/call_api.dart';
 import 'package:breakscamwakeup/src/call_controller.dart';
 import 'package:breakscamwakeup/src/screens.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
@@ -97,6 +98,35 @@ void main() {
     await tester.pump();
     expect(find.text('คุยต่อ'), findsNothing);
     expect(find.text('อาจเป็นการหลอกลวง'), findsOneWidget);
+  });
+
+  testWidgets('every risk level shows both its icon and plain Thai label', (tester) async {
+    await talk(tester);
+    for (final (risk, icon, label) in [
+      (Risk.unknown, LucideIcons.minus, 'ยังวิเคราะห์ไม่ได้'),
+      (Risk.low, LucideIcons.circleCheck, 'ยังไม่พบความเสี่ยง'),
+      (Risk.medium, LucideIcons.eye, 'ควรระวัง'),
+    ]) {
+      await see(tester, analyzed(risk));
+      expect(find.byIcon(icon), findsOneWidget, reason: '$risk icon');
+      expect(find.text(label), findsOneWidget, reason: '$risk text');
+    }
+
+    await see(tester, analyzed(Risk.high));
+    expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget, reason: 'high warning icon');
+    expect(find.text('อาจเป็นการหลอกลวง'), findsOneWidget, reason: 'high warning text');
+    await tester.tap(find.text('คุยต่อ'));
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget, reason: 'high card icon');
+    expect(find.text('อาจเป็นการหลอกลวง'), findsOneWidget, reason: 'high card text');
+
+    await see(tester, analyzed(Risk.critical));
+    expect(find.byIcon(LucideIcons.octagonAlert), findsOneWidget, reason: 'critical screen icon');
+    expect(find.text('หยุดก่อน สายนี้อันตราย'), findsOneWidget, reason: 'critical screen text');
+    await tester.tap(find.text('ฉันปลอดภัย คุยต่อ'));
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.octagonAlert), findsOneWidget, reason: 'critical card icon');
+    expect(find.text('อันตราย หยุดก่อน'), findsOneWidget, reason: 'critical card text');
   });
 
   testWidgets('a caller who claims to be family is called back on the saved number', (tester) async {
