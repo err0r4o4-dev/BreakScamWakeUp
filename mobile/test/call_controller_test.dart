@@ -562,6 +562,34 @@ void main() {
       expect(c.phase, CallPhase.idle);
     });
 
+    test('a rejoin that was waiting to retry gives way to help', () async {
+      final slow = CallController(
+        api,
+        (callbacks) {
+          final room = FakeRoom(callbacks);
+          rooms.add(room);
+          return room;
+        },
+        background,
+        retryDelay: const Duration(milliseconds: 50),
+      );
+      addTearDown(slow.dispose);
+      api.contactList = [mother];
+      api.calls = [ringing];
+      await slow.refresh();
+      await slow.answer();
+      api.calls = [analyzed(Risk.critical)];
+      await slow.refresh();
+      api.answerError = Exception('offline');
+      rooms.last.callbacks.onDisconnected(replaced: false); // starts a rejoin, whose first try fails at once
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await slow.requestHelp();
+      await Future<void>.delayed(const Duration(milliseconds: 400)); // longer than all the rejoin tries
+      expect(slow.phase, CallPhase.helping, reason: 'the rejoin must not end the call that help is about');
+      expect(api.log.where((l) => l.startsWith('answer')).length, lessThanOrEqualTo(2));
+      expect(api.log.where((l) => l.startsWith('end')), isEmpty);
+    });
+
     test('the warning does not return while help is on its way', () async {
       await critical();
       await c.requestHelp();

@@ -358,12 +358,16 @@ class CallController extends ChangeNotifier {
     }
   }
 
+  /// Help took the user away from the caller and no contact room is open yet. Rejoining then would go back to
+  /// the caller, which is not a decision for a loop that only means to restore a lost connection.
+  bool get _helpPending => phase == CallPhase.helping && help?.status != HelpStatus.connected;
+
   Future<void> _rejoin(Call target) async {
     _closeRoom();
     weak = true;
     _changed();
     for (var i = 0; i < rejoinAttempts; i++) {
-      if (call?.id != target.id) return;
+      if (call?.id != target.id || _helpPending) return;
       try {
         return await _join(target, rejoin: true);
       } on CallGone {
@@ -372,7 +376,7 @@ class CallController extends ChangeNotifier {
         await Future<void>.delayed(retryDelay);
       }
     }
-    if (call?.id == target.id) await _userLeaves(CallNotice.lost);
+    if (call?.id == target.id && !_helpPending) await _userLeaves(CallNotice.lost);
   }
 
   /// The call goes on elsewhere. Taking it back must be the user's choice, or two devices would fight over it.

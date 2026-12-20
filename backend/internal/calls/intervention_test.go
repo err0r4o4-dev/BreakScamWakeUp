@@ -154,6 +154,10 @@ func TestHelpNeverCallsAnyoneWhenIsolationFails(t *testing.T) {
 	if len(rooms.dials) != 0 {
 		t.Fatal("pulled a contact in without isolation")
 	}
+	// Whether the user really left is unknown, so no one gets a token for the caller's room again.
+	if a, err := s.Answer(user, id); !errors.Is(err, ErrConflict) {
+		t.Fatal("a failed isolation sent the user back to the caller", a, err)
+	}
 	rooms.removeErr = nil // the user tries again
 	again, err := s.StartIntervention(ctx, user, id, "help-request-key-2", nil)
 	if err != nil {

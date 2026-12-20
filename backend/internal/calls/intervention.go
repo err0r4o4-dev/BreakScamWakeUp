@@ -161,10 +161,9 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 	switch {
 	case h.over(): // the user hung up meanwhile
 	case err != nil:
-		h.Status, h.endedAt = HelpFailed, s.now()
-		if !c.isolated {
-			c.Help = nil
-		}
+		// Removing the user may have worked even though it was not confirmed, so the caller's room stays closed
+		// to them. Only asking for help again, or hanging up, comes next.
+		h.Status, h.endedAt, c.isolated = HelpFailed, s.now(), true
 		if c.dropped { // the caller left meanwhile, so there is no call to go back to
 			s.finish(c, Ended)
 		}
@@ -172,11 +171,15 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 		c.isolated, h.Status = true, HelpCalling
 	}
 	out := h.snapshot()
+	var workerID string
+	if worker != nil {
+		workerID = worker.workerID // StartAnalysis sets it under this lock, and stops a worker it finds orphaned
+	}
 	s.mu.Unlock()
 	s.background(func() {
 		ctx := context.Background()
-		if worker != nil && worker.workerID != "" {
-			_ = s.stopWorker(ctx, c.Room, worker.workerID) // its token is void, so it leaves by itself if this fails
+		if workerID != "" {
+			_ = s.stopWorker(ctx, c.Room, workerID) // its token is void, so it leaves by itself if this fails
 		}
 		s.dialNext(ctx, c, h)
 	})
