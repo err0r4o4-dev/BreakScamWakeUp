@@ -1,0 +1,16 @@
+# ค่าลับ: ห้าม commit ไฟล์จริง เก็บเฉพาะ .env.example
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Python (ai-worker)
+.venv/
+__pycache__/
+*.pyc
+
+# Build และ cache
+build/
+.dart_tool/
