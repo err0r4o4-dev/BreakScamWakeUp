@@ -12,10 +12,11 @@ void main() {
 
   setUp(() {
     api = FakeApi();
-    controller = CallController(api, FakeRoom.new, FakeBackground());
   });
 
   Future<void> show(WidgetTester tester) async {
+    // Built here, not in setUp: its futures must belong to the zone the test runs in.
+    controller = CallController(api, FakeRoom.new, FakeBackground());
     await tester.pumpWidget(CallApp(controller));
     addTearDown(() => tester.pumpWidget(const SizedBox()));
   }
@@ -102,6 +103,119 @@ void main() {
     await see(tester, analyzed(Risk.critical));
     expect(find.text('วางสาย แล้วโทรกลับเบอร์ที่คุณบันทึกไว้'), findsOneWidget);
     expect(find.text('อาจมีคนกำลังหลอกคุณ'), findsOneWidget);
+  });
+
+  group('help', () {
+    const child = Contact(id: 'c-1', name: 'ลูก');
+
+    Future<void> emergency(
+      WidgetTester tester, {
+      bool contacts = true,
+      Size size = const Size(390, 844),
+    }) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      api.contactList = contacts ? [child] : [];
+      await talk(tester);
+      await tester.pump();
+      await see(tester, analyzed(Risk.critical));
+    }
+
+    Future<void> status(WidgetTester tester, HelpStatus value) async {
+      api.helpState = Help(id: 'help-1', status: value, contactId: 'c-1');
+      await controller.refresh();
+      await tester.pump();
+    }
+
+    testWidgets('a critical call takes the whole screen, and the contact comes first', (tester) async {
+      await emergency(tester);
+      expect(find.text('หยุดก่อน สายนี้อันตราย'), findsOneWidget);
+      expect(find.text('อาจมีคนกำลังหลอกคุณ'), findsOneWidget);
+      expect(find.text('ออกจากสายและโทรหาลูก'), findsOneWidget);
+      expect(find.text('วางสาย'), findsOneWidget);
+      expect(find.text('ฉันปลอดภัย คุยต่อ'), findsOneWidget);
+      expect(find.textContaining('1441'), findsOneWidget);
+      expect(find.text('ปิดไมค์'), findsNothing, reason: 'the call controls are behind the warning');
+    });
+
+    testWidgets('without a trusted contact the only way out is to hang up', (tester) async {
+      await emergency(tester, contacts: false);
+      expect(find.textContaining('ออกจากสายและโทรหา'), findsNothing);
+      expect(find.text('ยังไม่ได้เพิ่มคนที่ไว้ใจ'), findsOneWidget);
+      expect(find.text('วางสาย'), findsOneWidget);
+      expect(find.textContaining('1441'), findsOneWidget);
+    });
+
+    testWidgets('safe and keep talking goes back to the call and never calls anyone', (tester) async {
+      await emergency(tester);
+      await tester.tap(find.text('ฉันปลอดภัย คุยต่อ'));
+      await tester.pump();
+      expect(find.text('ปิดไมค์'), findsOneWidget);
+      expect(find.text('ขอความช่วยเหลือ'), findsOneWidget, reason: 'help stays one tap away');
+      expect(api.log.any((l) => l.startsWith('help')), isFalse);
+    });
+
+    testWidgets('help is asked for, and what happens is told as it happens', (tester) async {
+      await emergency(tester);
+      api.helpState = const Help(id: 'help-1', status: HelpStatus.isolating, contactId: 'c-1');
+      await tester.tap(find.text('ออกจากสายและโทรหาลูก'));
+      await tester.pump();
+      expect(
+        find.text('คนในสายเดิมไม่ได้ยินคุณแล้ว'),
+        findsNothing,
+        reason: 'not before the backend confirms it',
+      );
+      await status(tester, HelpStatus.calling);
+      expect(find.text('กำลังโทรหาลูก'), findsOneWidget);
+      expect(find.text('คนในสายเดิมไม่ได้ยินคุณแล้ว'), findsOneWidget);
+      await status(tester, HelpStatus.briefing);
+      expect(find.text('ลูกรับสายแล้ว กำลังรอกด 1'), findsOneWidget);
+      expect(find.textContaining('AI'), findsNothing, reason: 'there is no spoken briefing yet');
+      await status(tester, HelpStatus.connected);
+      expect(find.text('คุณกำลังคุยกับลูก'), findsOneWidget);
+      expect(find.text('ปิดไมค์'), findsOneWidget);
+      await tester.tap(find.text('วางสาย'));
+      await tester.pump();
+      expect(find.text('รอสายทดสอบ'), findsOneWidget);
+    });
+
+    testWidgets('when nobody can be reached the user is told, and may try again', (tester) async {
+      await emergency(tester);
+      await tester.tap(find.text('ออกจากสายและโทรหาลูก'));
+      await tester.pump();
+      await status(tester, HelpStatus.failed);
+      expect(find.text('ยังติดต่อคนที่ไว้ใจไม่ได้'), findsOneWidget);
+      expect(find.textContaining('1441'), findsOneWidget);
+      expect(find.text('ลองอีกครั้ง'), findsOneWidget);
+      expect(find.text('วางสาย'), findsOneWidget);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('help screens keep their main buttons at 320 px and 200% text, ${brightness.name}', (
+        tester,
+      ) async {
+        await emergency(tester, size: const Size(320, 568));
+        tester.platformDispatcher
+          ..textScaleFactorTestValue = 2
+          ..platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await tester.pump();
+        expect(find.text('ออกจากสายและโทรหาลูก').hitTestable(), findsOneWidget);
+        expect(find.text('วางสาย').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('ออกจากสายและโทรหาลูก'));
+        await tester.pump();
+        for (final value in HelpStatus.values.where(
+          (v) => v != HelpStatus.completed && v != HelpStatus.cancelled,
+        )) {
+          await status(tester, value);
+
+          expect(find.text('วางสาย').hitTestable(), findsOneWidget, reason: '$value');
+          expect(tester.takeException(), isNull, reason: '$value');
+        }
+      });
+    }
   });
 
   testWidgets('never claims protection is on', (tester) async {

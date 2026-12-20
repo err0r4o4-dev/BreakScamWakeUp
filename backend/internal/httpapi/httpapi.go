@@ -34,8 +34,11 @@ var errInvalid = errors.New("invalid request")
 type Config struct {
 	Calls *calls.Service
 	// UserID and UserToken stand in for real sign-in during development.
-	UserID                    uuid.UUID
-	UserToken                 string
+	UserID    uuid.UUID
+	UserToken string
+	// ContactToken is for the device that plays a trusted contact. Without it those routes do not exist.
+	ContactToken              string
+	ContactAccess             func(room string) (calls.Access, error)
 	LiveKitKey, LiveKitSecret string
 	Ready                     func(context.Context) error
 	Log                       *slog.Logger
@@ -55,7 +58,7 @@ func New(cfg Config) http.Handler {
 	r.Get("/readyz", a.ready)
 	r.Post("/internal/v1/webhooks/livekit", a.liveKitWebhook)
 	r.Route("/v1/calls", func(r chi.Router) {
-		r.Use(a.requireUser)
+		r.Use(a.require(a.UserToken))
 		r.Get("/", a.list)
 		r.Get("/{callId}", a.withCall(a.get))
 		r.Post("/{callId}/answer", a.withCall(a.answer))
@@ -63,7 +66,19 @@ func New(cfg Config) http.Handler {
 		r.Post("/{callId}/end", a.withCall(a.end))
 		r.Post("/{callId}/analysis/start", a.withCall(a.startAnalysis))
 		r.Post("/{callId}/analysis/stop", a.withCall(a.stopAnalysis))
+		r.Post("/{callId}/interventions", a.withCall(a.startIntervention))
 	})
+	r.With(a.require(a.UserToken)).Get("/v1/contacts", a.contacts)
+	r.With(a.require(a.UserToken)).Get("/v1/interventions/{interventionId}", a.withID("interventionId", a.intervention))
+	if a.ContactToken != "" {
+		r.Route("/dev/v1/contact-call", func(r chi.Router) {
+			r.Use(a.require(a.ContactToken))
+			r.Get("/", a.contactCall)
+			r.Post("/answer", a.contactAnswer)
+			r.Post("/accept", a.contactDoes(func(_ *http.Request, room string) error { return a.Calls.ContactAccepted(room) }))
+			r.Post("/decline", a.contactDoes(func(r *http.Request, room string) error { return a.Calls.ContactLeft(r.Context(), room) }))
+		})
+	}
 	// The service checks the worker's token, because each token belongs to one call.
 	r.Post("/internal/v1/calls/{callId}/assessments", a.withCall(a.assess))
 	r.Put("/internal/v1/calls/{callId}/analysis-status", a.withCall(a.workerStatus))
@@ -98,38 +113,51 @@ func (r *recorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
-func (a *api) requireUser(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || a.UserToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(a.UserToken)) != 1 {
-			fail(w, r, http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+func (a *api) require(want string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok || want == "" || subtle.ConstantTimeCompare([]byte(token), []byte(want)) != 1 {
+				fail(w, r, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
-func (a *api) withCall(h func(http.ResponseWriter, *http.Request, uuid.UUID) error) http.HandlerFunc {
+type idHandler func(http.ResponseWriter, *http.Request, uuid.UUID) error
+
+func (a *api) withCall(h idHandler) http.HandlerFunc { return a.withID("callId", h) }
+
+func (a *api) withID(param string, h idHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := uuid.Parse(chi.URLParam(r, "callId"))
+		id, err := uuid.Parse(chi.URLParam(r, param))
 		if err != nil {
 			err = calls.ErrNotFound
 		} else {
 			err = h(w, r, id)
 		}
-		switch {
-		case err == nil:
-		case errors.Is(err, calls.ErrNotFound):
-			fail(w, r, http.StatusNotFound)
-		case errors.Is(err, calls.ErrConflict):
-			fail(w, r, http.StatusConflict)
-		case errors.Is(err, calls.ErrWorker):
-			fail(w, r, http.StatusUnauthorized)
-		case errors.Is(err, errInvalid):
-			fail(w, r, http.StatusUnprocessableEntity)
-		default:
-			a.unexpected(w, r, err)
-		}
+		a.problem(w, r, err)
+	}
+}
+
+// problem answers with the error, if there is one.
+func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case err == nil:
+	case errors.Is(err, calls.ErrNotFound):
+		fail(w, r, http.StatusNotFound)
+	case errors.Is(err, calls.ErrConflict):
+		fail(w, r, http.StatusConflict)
+	case errors.Is(err, calls.ErrWorker):
+		fail(w, r, http.StatusUnauthorized)
+	case errors.Is(err, calls.ErrTooMany):
+		fail(w, r, http.StatusTooManyRequests)
+	case errors.Is(err, errInvalid), errors.Is(err, calls.ErrUnknownContact):
+		fail(w, r, http.StatusUnprocessableEntity)
+	default:
+		a.unexpected(w, r, err)
 	}
 }
 
@@ -145,7 +173,7 @@ func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 	c, err := a.Calls.Get(a.UserID, id)
 	if err == nil {
 		tactics := append([]risk.Tactic{}, c.Risk.Tactics...) // never null
-		write(w, http.StatusOK, map[string]any{"call": summary(c), "tactics": tactics, "activeInterventionId": nil})
+		write(w, http.StatusOK, map[string]any{"call": summary(c), "tactics": tactics, "activeInterventionId": c.Help})
 	}
 	return err
 }
@@ -153,9 +181,13 @@ func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 func (a *api) answer(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 	access, err := a.Calls.Answer(a.UserID, id)
 	if err == nil {
-		write(w, http.StatusOK, map[string]any{"url": access.URL, "token": access.Token, "expiresAt": access.ExpiresAt.UTC()})
+		writeAccess(w, access)
 	}
 	return err
+}
+
+func writeAccess(w http.ResponseWriter, access calls.Access) {
+	write(w, http.StatusOK, map[string]any{"url": access.URL, "token": access.Token, "expiresAt": access.ExpiresAt.UTC()})
 }
 
 func (a *api) decline(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
@@ -261,7 +293,16 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	room, who := event.GetRoom().GetName(), event.GetParticipant()
 	fromCaller := who.GetIdentity() == rooms.CallerIdentity
+	fromContact := who.GetIdentity() == rooms.ContactIdentity
+	replaced := who.GetDisconnectReason() == livekit.DisconnectReason_DUPLICATE_IDENTITY
 	switch {
+	case strings.HasPrefix(room, calls.HelpPrefix):
+		switch {
+		case event.Event == webhook.EventParticipantJoined && fromContact:
+			a.Calls.ContactJoined(room)
+		case event.Event == webhook.EventParticipantLeft && fromContact && !replaced, event.Event == webhook.EventRoomFinished:
+			err = a.Calls.ContactLeft(r.Context(), room)
+		}
 	case !strings.HasPrefix(room, rooms.CallPrefix):
 	case event.Event == webhook.EventParticipantJoined && fromCaller:
 		var phone *string
@@ -270,8 +311,9 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		err = a.Calls.CallerJoined(a.UserID, room, calls.Connection{SID: who.GetSid(), JoinedAt: joinedAt(who)}, phone)
 	case event.Event == webhook.EventParticipantLeft && fromCaller:
-		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid(),
-			who.GetDisconnectReason() == livekit.DisconnectReason_DUPLICATE_IDENTITY)
+		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid(), replaced)
+	case event.Event == webhook.EventParticipantJoined && who.GetIdentity() == a.UserID.String():
+		err = a.Calls.UserJoined(r.Context(), room)
 	case event.Event == webhook.EventRoomFinished:
 		a.Calls.RoomClosed(room)
 	}
@@ -337,6 +379,7 @@ var problems = map[int][2]string{
 	http.StatusMethodNotAllowed:    {"method_not_allowed", "ทำรายการนี้ไม่ได้"},
 	http.StatusConflict:            {"conflict", "สถานะสายตอนนี้ทำรายการนี้ไม่ได้"},
 	http.StatusUnprocessableEntity: {"invalid", "ข้อมูลไม่ถูกต้อง"},
+	http.StatusTooManyRequests:     {"too_many", "ขอบ่อยเกินไป"},
 	http.StatusInternalServerError: {"internal", "ระบบขัดข้อง กรุณาลองใหม่"},
 	http.StatusServiceUnavailable:  {"unavailable", "ยังไม่พร้อมใช้งาน"},
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"breakscamwakeup/backend/internal/calls"
@@ -19,6 +20,8 @@ import (
 const (
 	// CallerIdentity is the identity of the person calling in.
 	CallerIdentity = "caller"
+	// ContactIdentity is the identity of a trusted contact in a room of their own.
+	ContactIdentity = "contact"
 	// CallPrefix starts the name of every room that holds a call.
 	CallPrefix = "call-"
 	// WorkerName must match AGENT_NAME in ai-worker/worker/main.py.
@@ -53,6 +56,18 @@ func (l *LiveKit) OpenAsCaller(ctx context.Context, room string) (calls.Access, 
 	return l.access(room, CallerIdentity)
 }
 
+// Dial opens a room where a simulated contact can answer. No phone number is called.
+func (l *LiveKit) Dial(ctx context.Context, room string, _ calls.Contact) error {
+	_, err := l.client.CreateRoom(ctx, &livekit.CreateRoomRequest{Name: room, MaxParticipants: 2,
+		EmptyTimeout: uint32(tokenTTL.Seconds())})
+	return err
+}
+
+// ContactAccess lets a development client act as the contact who was dialed.
+func (l *LiveKit) ContactAccess(room string) (calls.Access, error) {
+	return l.access(room, ContactIdentity)
+}
+
 func (l *LiveKit) access(room, identity string) (calls.Access, error) {
 	yes, no := true, false
 	grant := &auth.VideoGrant{RoomJoin: true, Room: room, CanSubscribe: &yes, CanPublishData: &no}
@@ -65,6 +80,28 @@ func (l *LiveKit) access(room, identity string) (calls.Access, error) {
 func (l *LiveKit) Close(ctx context.Context, room string) error {
 	_, err := l.client.DeleteRoom(ctx, &livekit.DeleteRoomRequest{Room: room})
 	return ignoreGone(err)
+}
+
+// Remove returns only after the room no longer lists the user.
+func (l *LiveKit) Remove(ctx context.Context, room string, user uuid.UUID) error {
+	for {
+		_, err := l.client.RemoveParticipant(ctx, &livekit.RoomParticipantIdentity{Room: room, Identity: user.String()})
+		if ignoreGone(err) != nil {
+			return err
+		}
+		list, err := l.client.ListParticipants(ctx, &livekit.ListParticipantsRequest{Room: room})
+		if ignoreGone(err) != nil {
+			return err
+		}
+		if !slices.ContainsFunc(list.GetParticipants(), func(p *livekit.ParticipantInfo) bool { return p.Identity == user.String() }) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 // StartWorker passes the job as metadata, which only the worker that takes it can read.

@@ -1,65 +1,67 @@
 # SESSION HANDOFF BRIEF
 
-Handoff ID: HND-20261220-073427
-Timestamp: 2026-12-20 07:34:27 +07:00
-Branch/Workspace: `feature/add-phase-2` ที่ `84d7aba` (นำ origin อยู่ 1 commit ยังไม่ push), `d:\!Project\BreakScamWakeUp` ก่อนเขียนไฟล์นี้ไม่มีงานค้าง commit
+Handoff ID: HND-20261220-160121
+Timestamp: 2026-12-20 16:01:21 +07:00
+Branch/Workspace: `feature/add-phase-2` ที่ `be297ea` (นำ origin อยู่ 1 commit ยังไม่ push), `d:\!Project\BreakScamWakeUp` ก่อนเขียนไฟล์นี้ไม่มีงานค้าง commit
 
-Brief ก่อนหน้า `HND-20261220-063254` เป็นประวัติแล้ว ดูได้ด้วย `git show 84d7aba:SESSION_HANDOFF.md`
+Brief ก่อนหน้า `HND-20261220-073427` เป็นประวัติแล้ว ดูได้ด้วย `git show be297ea:SESSION_HANDOFF.md`
 
 ## 1. Objective And Authorization
 
-Active Task ID: none assigned. Phase 2 (สายคุยสองทางผ่านแอป) ใน `docs/PLANS.md` โดย Phase 0 และ 1 ยังมีงานค้าง
+Active Task ID: none assigned. Phase 3 (วิเคราะห์สด) ใน `docs/PLANS.md` โค้ดเสร็จ แต่ยังไม่ปิด phase และ Phase 0–2 ยังมีงานค้าง
 
-Authorized scope: ผู้ใช้สั่งทำ Phase 2 ต่อ และสั่งเพิ่ม foreground service ทำครบแล้ว ไม่มีคำสั่งค้าง ผู้ใช้ปฏิเสธการใช้ `independent-reviewer` กับงานรอบนี้
+Authorized scope: ผู้ใช้สั่งทำ Phase 3 โดยข้ามการทดสอบ Phase 2 ด้วยโทรศัพท์จริง ทำครบแล้ว ต่อมาผู้ใช้สั่งข้าม Deepgram, โมเดลจริง และโทรศัพท์จริงไปก่อน ผมเสนอ Phase 4 และอธิบายแล้วว่าคืออะไร **ผู้ใช้ยังไม่ได้สั่งให้เริ่ม**
 
 ## 2. Completed And Verified Work
 
-ผู้ใช้เป็นคน commit เอง (`84d7aba`) ทั้งหมดอยู่ใน `mobile/`, `TODO.md` และ `SESSION_HANDOFF.md`:
+Changed Files: ทั้งหมดอยู่ใน `be297ea` ซึ่งไม่ได้ commit โดย Claude ส่วนหลัก:
 
-- `call_controller.dart`: สายที่จบไประหว่างสัญญาณหลุด แสดงว่าจบทันทีที่ถาม API ได้ เดิมค้างที่ "กำลังเชื่อมต่อใหม่"
-- `CallService.kt`, `background_call.dart`, `MainActivity.kt`, `AndroidManifest.xml`: foreground service แบบ microphone พร้อมการแจ้งเตือน และปุ่มย้อนกลับพับแอปแทนการปิด
+- `backend/internal/risk/`: risk policy; `backend/internal/calls/analysis.go`: เริ่ม หยุด token และตรวจว่า worker ยังอยู่
+- `ai-worker/worker/`: ถอดเสียงแยกฝั่ง เรียกโมเดล และรายงานสถานะ
+- `mobile/lib/src/analysis_view.dart`, `call_controller.dart`, `MainActivity.kt`: การ์ดวิเคราะห์ แถบเตือน และการสั่น
 
-Test Results (รันใน session นี้กับโค้ดชุดสุดท้ายก่อน commit ไม่ได้รันซ้ำตอนเขียน handoff):
+Test Results (รันใน session นี้ก่อน commit ไม่ได้รันซ้ำตอนเขียน handoff และไม่ได้เก็บไฟล์ผล):
 
-- `mobile`: `dart format`, `flutter analyze` ผ่าน และ `flutter test` ผ่าน 58/58
-- `backend` ไม่ได้แก้และไม่ได้รันเทสต์ ผลล่าสุดอยู่ใน brief ก่อนหน้า
+- `backend`: `gofmt`, `go vet`, `go test ./...` และ integration เดิมผ่าน
+- `ai-worker`: `unittest discover -s tests -t .` ผ่าน 25; `integration.test_call` ผ่าน 2 กับ LiveKit และ API จริง แต่ใช้ตัวถอดเสียงและโมเดลปลอม; benchmark ผ่าน 28
+- `mobile`: `dart format`, `flutter analyze` ผ่าน และ `flutter test` ผ่าน 69
+- Kotlin: `:app:compileDebugKotlin` ผ่าน ยังไม่ได้ build APK หรือรันบนอุปกรณ์
+- ลิงก์เอกสารและการอ่าน `docs/openapi.yaml` ผ่าน
 
-บน emulator Android 17 กับคนโทรจำลอง ผ่าน:
-
-- ก่อนเพิ่ม service: ปฏิเสธ, ปิดและเปิดไมค์, วางสายระหว่างเข้าห้อง 22 จังหวะ, รับซ้ำจากอีกเครื่อง (จำลอง) แล้วดึงกลับ, แอปถูกปิดกลางสาย และสัญญาณหลุด 6 กับ 20 วินาที
-- หลังเพิ่ม service: กลับหน้าหลัก, ปิดหน้าจอ 15 วินาที, ย้อนกลับ, สัญญาณหลุด 6 วินาทีขณะอยู่เบื้องหลัง, แตะการแจ้งเตือน, คนโทรวาง, วางสายเร็ว 8 จังหวะ, ไม่อนุญาตการแจ้งเตือน และปัดแอปทิ้ง
+เทสต์ครบวงจรยืนยันว่า ระดับความเสี่ยงขึ้นระหว่างคุย, กดหยุดแล้ว worker ออกจากห้อง, สายไม่หลุดเมื่อตัวถอดเสียง โมเดล หรือ worker ล่ม และไม่พบคำพูดหรือ token ใน log ของ API, worker และ LiveKit
 
 ## 3. Pending Work
 
-ดู Phase 2 ใน `TODO.md` เกณฑ์ที่ยังไม่ผ่านคือคุยกันด้วยโทรศัพท์จริงสองเครื่อง วิธีทำอยู่ใน `mobile/README.md` ไม่มี container หรือ port ของโปรเจกต์ค้างอยู่
+ดู Phase 2 และ 3 ใน `TODO.md` เกณฑ์ที่ยังไม่ผ่านคือการทดสอบกับ Deepgram, โมเดลจริง, โทรศัพท์จริง และการตรวจอิสระ
 
 ## 4. Verified Decisions
 
-- Service ผูกกับสาย ไม่ใช่ห้อง เริ่มเมื่อรับสายและไม่เริ่มใหม่ตอน rejoin เพราะ Android ไม่ให้เริ่มจากเบื้องหลัง
-- ใช้ `startService` ไม่ใช่ `startForegroundService` เพราะแบบหลังทำให้แอปล่มได้ถ้าหยุดก่อน service ทำงาน
-- บน emulator Android 17 ปุ่มย้อนกลับไม่ผ่าน `popSystemNavigator` จึงลงทะเบียน `OnBackInvokedCallback` เองตั้งแต่ Android 13 ส่วน `popSystemNavigator` เตรียมไว้สำหรับรุ่นเก่า ยังไม่ได้ทดสอบ
-- จบสายเมื่อ backend ไม่มีสายแล้ว เฉพาะตอนสัญญาณหลุด เพราะ API ที่ restart จะลืมสายทั้งที่เสียงยังคุยได้
-- Flutter 3.50.3 อยู่ที่ `C:\Users\title\develop\flutter` ไม่ได้อยู่ใน PATH ส่วน Android SDK อยู่ที่ `%LOCALAPPDATA%\Android\Sdk`
-- `kotlin.incremental=false` จำเป็น เพราะ pub cache อยู่ `C:` แต่โปรเจกต์อยู่ `D:`
-- คำสั่งเสียงต้องผ่าน `SafeAudioRoom` ห้ามเรียก `LiveKitEngine` ตรง และปิดไมค์ด้วย `stopOnMute: false`
-- `disableLogging()` จำเป็น เพราะ LiveKit SDK เขียน URL ที่มี token ลง log ได้
+- Token ของ worker สุ่มใหม่ทุกครั้งที่เริ่มวิเคราะห์ และส่งผ่าน metadata ของ LiveKit dispatch จึงไม่มี `WORKER_TOKEN` ใน environment
+- STT ใช้ `max_retry=0` แล้วลองใหม่เอง เพราะการลองซ้ำของ SDK จะทำให้แอปแสดงว่ายังฟังอยู่ทั้งที่ไม่ได้ฟัง
+- Worker รันด้วย `python -m worker.main` ไม่ใช่ CLI ของ LiveKit เพราะโหมด `dev` เปิด log ระดับ DEBUG
+- Worker ใช้ prompt ใน `ai-worker/benchmark/prompts/` ตรง ๆ และมีเทสต์คุมให้ตรงกับ benchmark
+- ใช้ Python 3.12 ผ่าน `uv` และ `livekit-agents` 1.9.6
+- `flutter` ไม่อยู่ใน PATH ใช้ `C:\Users\title\develop\flutter\bin`
+- `gradle.properties` ตั้ง `-Xmx8G` ตอน compile Kotlin รอบนี้ลดด้วย `-Dorg.gradle.jvmargs=-Xmx1536m` เพราะ RAM น้อย
 
-ยังเป็นข้อเสนอ: เวลารอรับสาย 45 วินาที และลบข้อมูลสายภายใน 1 ชั่วโมงหลังจบสาย
+ผมเลือกเองและผู้ใช้ยังไม่ยืนยัน: เริ่มวิเคราะห์เมื่อผู้ใช้กดเท่านั้น, ระดับไม่ลดลงหลังถึง HIGH, เตือนซ้ำเมื่อระดับสูงขึ้นเท่านั้น และแอปถาม API ทุก 1 วินาทีแทน WebSocket
+
+ข้อเสนอ Phase 4 ที่ยังไม่ได้รับคำตอบ: ทดลองวิธีแยกสายก่อน (แนะนำย้ายผู้ใช้ไปห้องใหม่) แล้วบันทึกเป็น ADR, ใช้ญาติจำลอง และปิดการโทรหาญาติอัตโนมัติเป็นค่าเริ่มต้น
 
 ## 5. Known Failures And Limits
 
-- ยังไม่เคยรันบนโทรศัพท์จริง ไม่เคยทดสอบเสียงพูดจริง, Android รุ่นเก่า, ปิดหน้าจอนานหลายนาที หรือโหมดประหยัดแบตของแต่ละยี่ห้อ
-- สิทธิ์ไมโครโฟนเบื้องหลังและส่วนที่แก้ใน `65df9bf` กับ `84d7aba` ยังไม่มีผู้ตรวจอิสระดู
-- ปัดแอปทิ้งกลางสาย ไมค์หยุด แต่สายยังค้างจนคนโทรวาง หรือผู้ใช้เปิดแอปมาวางเอง
-- `stopLocalRecording` เป็นคำสั่งภายในของ SDK บน emulator ไมค์ดับทุกครั้ง แต่ต้องตรวจซ้ำบนเครื่องจริงและเมื่ออัปเดต `livekit_client`
-- เครื่องแรกที่เน็ตหลุดแล้วกลับมาอาจแย่งสายคืน ต้องผูกสายกับอุปกรณ์เดียวก่อนใช้จริง
-- แอปรับสายได้เฉพาะตอนเปิดค้างไว้ และมีแค่สั่น
-- Build แบบ profile ยังทำได้ และ APK มี `DEV_USER_TOKEN` อยู่ข้างใน ห้ามแจก
-- Emulator พร้อม Docker และ IDE เคยทำให้ RAM เหลือราว 500 MB แล้ว Claude Code ปิดตัว (ยังไม่ยืนยันสาเหตุ) ตรวจ RAM ก่อนเปิด และ build ให้เสร็จก่อน
-- ปัญหาค้างจาก Phase 0 และ 1 (CRITICAL ซ้ำมาไม่ทัน 0/20, เวลาตอบ p95 16.4 วินาที, ป้ายกำกับ 170 สายยังไม่มีคนตรวจ, Twilio/AIS/True/กฎหมาย) ยังเหมือนเดิม ดู `TODO.md` และ `docs/EXTERNAL_QUESTIONS.md`
+- โมเดลอย่างเดียวเคยวัด p95 ได้ 16.4 วินาที เป้าทั้งระบบคือ 6 วินาที
+- ยังไม่ได้ส่งคำขอไป Deepgram หรือ 9router เลยใน session นี้ และไม่พบ `DEEPGRAM_API_KEY` ใน environment
+- Token ของ worker และการหยุดวิเคราะห์ยังไม่มีผู้ตรวจอิสระดู ซึ่ง `CLAUDE.md` ของผู้ใช้กำหนดให้ตรวจ ส่วนไมโครโฟนเบื้องหลังของ Phase 2 ก็ยังค้างอยู่
+- การสั่นตอนปิดหน้าจอยังไม่ได้ทดสอบบนอุปกรณ์
+- CRITICAL ยังเป็นแถบเตือน ไม่ใช่เต็มจอ ยังไม่มีเสียงแจ้งต้นสายและระบบความยินยอม จึงห้ามใช้กับสายจริง
+- เทสต์ worker เคยไม่ผ่านเป็นบางครั้งเพราะ timeout ในเทสต์สั้นไป แก้แล้ว และผ่านทั้ง 6 ชุดที่รันพร้อมกัน
+- เทสต์ครบวงจรทั้งสองชุดใช้ port 8080 จึงรันพร้อมกันหรือพร้อม `cmd/api` ไม่ได้
+- LiveKit ของโปรเจกต์ปิดแล้ว container `refline-*` ที่รันอยู่เป็นของโปรเจกต์อื่น ห้ามแตะ
+- ข้อจำกัดของ Phase 0–2 ใน brief ก่อนหน้ายังเหมือนเดิม
 
 ## 6. Resume Boundary
 
-Next Authorized Action: รอคำสั่งใหม่ แนะนำให้ทดสอบด้วยโทรศัพท์ Android จริงสองเครื่อง: ได้ยินกันชัด, ปิดหน้าจอคุยต่อ 5–10 นาที และไฟไมค์ดับเมื่อวางสาย รวมถึงตอนวางระหว่างเข้าสาย
+Next Authorized Action: รอคำสั่งใหม่ คำถามที่ค้างคือให้เริ่ม Phase 4 ตามข้อเสนอในหัวข้อ 4 หรือไม่
 
-Required Approval (ตาม `CLAUDE.md` และ `AGENTS.md`): การใช้ subagent รวมถึงผู้ตรวจอิสระ, ชุดคำขอใหม่ไป 9router รวมถึง `test` 467 คำขอ, บริการเสียเงินและการโทรจริง, dependency หลักใหม่ และ git commit/push
+Required Approval (ตาม `CLAUDE.md` และ `AGENTS.md`): การใช้ subagent รวมถึงผู้ตรวจอิสระ, คำขอไป Deepgram และ 9router, บริการเสียเงินและการโทรจริง, dependency หลักใหม่ และ git commit/push

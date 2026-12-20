@@ -18,6 +18,15 @@ class FakeApi implements CallApi {
   Object? analysisError, tacticsError;
   List<String> reasons = [];
 
+  List<Contact> contactList = [];
+  Help helpState = const Help(id: 'help-1', status: HelpStatus.calling, contactId: 'c-1');
+  Object? helpStartError, helpReadError;
+  Completer<void>? helpGate;
+
+  /// What the room looked like when the request for help arrived.
+  bool Function()? onStartHelp;
+  bool? leftCallerFirst;
+
   @override
   Future<List<Call>> list() async {
     final result = calls;
@@ -56,6 +65,24 @@ class FakeApi implements CallApi {
   Future<void> stopAnalysis(String id) async {
     log.add('stop $id');
     if (analysisError case final e?) throw e;
+  }
+
+  @override
+  Future<List<Contact>> contacts() async => contactList;
+
+  @override
+  Future<Help> startHelp(String id, String key, {String? contactId}) async {
+    log.add('help $id $key');
+    leftCallerFirst = onStartHelp?.call();
+    await helpGate?.future;
+    if (helpStartError case final e?) throw e;
+    return helpState;
+  }
+
+  @override
+  Future<Help> help(String id) async {
+    if (helpReadError case final e?) throw e;
+    return helpState;
   }
 
   @override

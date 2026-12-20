@@ -469,4 +469,105 @@ void main() {
       expect((c.warning, c.call!.risk), (true, Risk.high));
     });
   });
+  group('help', () {
+    const mother = Contact(id: 'c-1', name: 'ลูก');
+    Future<void> critical() async {
+      api.contactList = [mother];
+      await talk();
+      api.calls = [analyzed(Risk.critical)];
+      await c.refresh();
+    }
+
+    Future<void> see(HelpStatus status) async {
+      api.helpState = Help(id: 'help-1', status: status, contactId: 'c-1');
+      await c.refresh();
+    }
+
+    test('the user leaves the caller before the backend is even asked', () async {
+      await critical();
+      api.onStartHelp = () => rooms.single.closed;
+      await c.requestHelp();
+      expect(api.leftCallerFirst, isTrue);
+      expect(c.phase, CallPhase.helping);
+      expect(c.contactName, 'ลูก');
+      expect(c.warning, isFalse);
+      expect(background.vibrating, isFalse);
+    });
+
+    test('there is nobody to call without a trusted contact', () async {
+      await talk();
+      expect(c.canGetHelp, isFalse);
+      await c.requestHelp();
+      expect((c.phase, rooms.single.closed), (CallPhase.talking, false));
+      expect(api.log, ['answer call-1']);
+    });
+
+    test('the user joins the contact only once the contact accepted', () async {
+      await critical();
+      await c.requestHelp();
+      for (final status in [HelpStatus.calling, HelpStatus.briefing]) {
+        await see(status);
+        expect(rooms.length, 1, reason: '$status');
+        expect(c.help!.status, status);
+      }
+      await see(HelpStatus.connected);
+      expect(rooms.length, 2);
+      expect((rooms.last.connected, c.phase, c.talkingSince != null), (true, CallPhase.helping, true));
+      expect(api.log.last, 'answer call-1');
+      await see(HelpStatus.connected);
+      expect(rooms.length, 2, reason: 'one room for one contact');
+    });
+
+    test('a failed request for help is shown, and the user is not sent back to the caller', () async {
+      await critical();
+      await c.requestHelp();
+      await see(HelpStatus.failed);
+      expect((c.phase, c.help!.status), (CallPhase.helping, HelpStatus.failed));
+      expect(rooms.length, 1);
+      final first = api.log.last;
+      await c.requestHelp();
+      expect(api.log.last, isNot(first), reason: 'a request the backend refused is a new request');
+      await c.hangUp();
+      expect(c.phase, CallPhase.idle);
+      expect(api.log.last, 'end call-1');
+    });
+
+    test('a request that may have arrived is repeated with the same key', () async {
+      await critical();
+      api.helpStartError = Exception('timeout');
+      await c.requestHelp();
+      expect((c.phase, c.helpUnreachable), (CallPhase.helping, true));
+      expect(c.help, isNull);
+      final first = api.log.last;
+      api.helpStartError = null;
+      await c.requestHelp();
+      expect(api.log.last, first);
+      expect((c.help!.id, c.helpUnreachable), ('help-1', false));
+    });
+
+    test('a call that already ended when help was asked returns to idle', () async {
+      await critical();
+      api.helpStartError = const CallGone();
+      await c.requestHelp();
+      expect((c.phase, c.notice), (CallPhase.idle, CallNotice.ended));
+    });
+
+    test('losing the contact room never rejoins the caller', () async {
+      await critical();
+      await c.requestHelp();
+      await see(HelpStatus.connected);
+      api.answerError = const CallGone();
+      rooms.last.callbacks.onDisconnected(replaced: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(c.phase, CallPhase.idle);
+    });
+
+    test('the warning does not return while help is on its way', () async {
+      await critical();
+      await c.requestHelp();
+      api.calls = [analyzed(Risk.critical, Analysis.stopped)];
+      await c.refresh();
+      expect((c.warning, background.vibrating), (false, false));
+    });
+  });
 }

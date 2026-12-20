@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: BreakScamWakeUp API
   version: 0.1.0-draft
-  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น alert-response, feedback, interventions), /internal/v1/calls, webhook ของ LiveKit, /healthz และ /readyz
+  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น alert-response, feedback), GET /v1/contacts, GET /v1/interventions/{interventionId}, /dev/v1, /internal/v1/calls, webhook ของ LiveKit, /healthz และ /readyz
 servers:
 - url: http://localhost:8080
   description: Local
@@ -18,6 +18,7 @@ tags:
 - name: Interventions
 - name: Realtime
 - name: Internal
+- name: Development
 - name: System
 paths:
   /v1/auth/otp:
@@ -969,7 +970,7 @@ paths:
       tags:
       - Interventions
       summary: ขอความช่วยเหลือทันที
-      description: แยกสายเดิมก่อน แล้วจึงโทรหาคนที่ไว้ใจ
+      description: แยกสายเดิมก่อน แล้วจึงโทรหาคนที่ไว้ใจ ส่งซ้ำด้วย Idempotency-Key เดิมได้รายการเดิม ถ้าแยกไม่สำเร็จ status เป็น failed และไม่โทรหาใคร
       parameters:
       - name: callId
         in: path
@@ -1198,6 +1199,83 @@ paths:
           $ref: '#/components/responses/Unexpected'
       security:
       - livekitWebhook: []
+  /dev/v1/contact-call:
+    get:
+      operationId: getDevContactCall
+      tags:
+      - Development
+      summary: ดูสายที่โทรหาญาติจำลอง
+      description: มีเฉพาะตอนพัฒนา ใช้แทนโทรศัพท์ของคนที่ไว้ใจ
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevContactCall'
+        '204':
+          description: ไม่มีสาย
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - devContactAuth: []
+  /dev/v1/contact-call/answer:
+    post:
+      operationId: answerDevContactCall
+      tags:
+      - Development
+      summary: ญาติจำลองรับสาย
+      responses:
+        '200':
+          description: สำเร็จ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomAccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - devContactAuth: []
+  /dev/v1/contact-call/accept:
+    post:
+      operationId: acceptDevContactCall
+      tags:
+      - Development
+      summary: ญาติจำลองกด 1
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - devContactAuth: []
+  /dev/v1/contact-call/decline:
+    post:
+      operationId: declineDevContactCall
+      tags:
+      - Development
+      summary: ญาติจำลองไม่รับหรือวางสาย
+      responses:
+        '204':
+          description: สำเร็จ
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+      security:
+      - devContactAuth: []
   /healthz:
     get:
       operationId: getLiveness
@@ -1241,6 +1319,10 @@ components:
       type: http
       scheme: bearer
       description: token สุ่มที่ใช้ได้กับสายเดียว จนกว่าจะหยุดวิเคราะห์หรือจบสาย ถ้าตอบ 401 worker ต้องออกจากสาย
+    devContactAuth:
+      type: http
+      scheme: bearer
+      description: token ของเครื่องญาติจำลอง ใช้กับข้อมูลสายหรือคำสั่งของผู้ใช้ไม่ได้
     livekitWebhook:
       type: apiKey
       in: header
@@ -1981,6 +2063,22 @@ components:
       - status
       - startedAt
       - endedAt
+    DevContactCall:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: ชื่อญาติจำลองที่กำลังถูกโทรหา
+        status:
+          type: string
+          enum:
+          - calling
+          - briefing
+          - connected
+      required:
+      - name
+      - status
     InterventionInput:
       type: object
       additionalProperties: false

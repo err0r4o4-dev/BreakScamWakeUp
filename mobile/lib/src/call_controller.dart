@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -6,7 +7,7 @@ import 'audio_room.dart';
 import 'background_call.dart';
 import 'call_api.dart';
 
-enum CallPhase { idle, incoming, connecting, talking }
+enum CallPhase { idle, incoming, connecting, talking, helping }
 
 enum CallNotice { microphone, failed, ended, lost, moved }
 
@@ -42,6 +43,16 @@ class CallController extends ChangeNotifier {
   /// True from the moment the risk becomes serious until the user answers the warning.
   bool warning = false;
   bool changingAnalysis = false;
+
+  /// Who the user can ask for help. Empty when none are known, and then the app offers no way to ask.
+  List<Contact> contacts = const [];
+
+  /// The request for help, from the moment the user leaves the caller. Null while the backend has not answered.
+  Help? help;
+
+  /// The last request may or may not have reached the backend.
+  bool helpUnreachable = false;
+  String? _helpKey;
   Risk _warned = Risk.unknown;
 
   AudioRoom? _room;
@@ -78,7 +89,10 @@ class CallController extends ChangeNotifier {
     for (final c in calls.where((c) => _left.contains(c.id))) {
       await _leave(c);
     }
-    if (phase == CallPhase.idle || phase == CallPhase.incoming) {
+    if (phase == CallPhase.helping) {
+      final latest = calls.where((c) => c.id == call?.id).firstOrNull;
+      if (latest != null) await _followHelp(latest);
+    } else if (phase == CallPhase.idle || phase == CallPhase.incoming) {
       final next = calls.where((c) => !_left.contains(c.id)).firstOrNull;
       if (next != null && next.id != call?.id) notice = null;
       // These tell the user to press a button that is leaving the screen.
@@ -176,6 +190,80 @@ class CallController extends ChangeNotifier {
     }
   }
 
+  bool get canGetHelp => contacts.isNotEmpty && phase == CallPhase.talking;
+
+  String? get contactName {
+    final id = help?.contactId;
+    return (contacts.where((c) => c.id == id).firstOrNull ?? contacts.firstOrNull)?.name;
+  }
+
+  /// The user chooses to leave the caller for a trusted contact. The caller stops hearing the user at once,
+  /// before the backend answers, and the user is never sent back to the caller by this app.
+  Future<void> requestHelp() async {
+    final target = call;
+    final retrying = phase == CallPhase.helping && help?.status != HelpStatus.connected;
+    if (target == null || !canGetHelp && !retrying) {
+      return;
+    }
+    if (phase == CallPhase.talking) {
+      phase = CallPhase.helping;
+      help = null;
+      talkingSince = null;
+      weak = false;
+      if (warning) _bestEffort(_background.calm());
+      warning = false;
+      _closeRoom();
+    }
+    // Repeating a request that may have arrived keeps its key. A refused one is a new request.
+    _helpKey ??= _newKey();
+    helpUnreachable = false;
+    _changed();
+    try {
+      help = await _api.startHelp(target.id, _helpKey!);
+      if (help!.status == HelpStatus.failed) _helpKey = null;
+    } on CallGone {
+      _finish(target, CallNotice.ended);
+      return;
+    } catch (_) {
+      helpUnreachable = true;
+    }
+    _changed();
+  }
+
+  static String _newKey() {
+    final random = Random.secure();
+    return [for (var i = 0; i < 16; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  }
+
+  Future<void> _followHelp(Call latest) async {
+    call = latest;
+    final current = help;
+    if (current == null || current.status == HelpStatus.failed) return; // a failed request is final
+    try {
+      help = await _api.help(current.id);
+    } catch (_) {
+      return; // asked again at the next check
+    }
+    if (help!.status == HelpStatus.failed) _helpKey = null;
+    if (help!.status == HelpStatus.connected && _room == null && !_joiningHelp) await _joinContact(latest);
+  }
+
+  bool _joiningHelp = false;
+
+  Future<void> _joinContact(Call target) async {
+    _joiningHelp = true;
+    try {
+      await _join(target);
+    } on CallGone {
+      _finish(target, CallNotice.ended);
+    } catch (_) {
+      // The room closes itself. The next check tries again while the contact is there.
+      _closeRoom();
+    } finally {
+      _joiningHelp = false;
+    }
+  }
+
   /// The user read the warning and goes on talking.
   void dismissWarning() {
     warning = false;
@@ -202,6 +290,10 @@ class CallController extends ChangeNotifier {
     warning = false;
     _warned = Risk.unknown;
     tactics = const [];
+    contacts = const [];
+    help = null;
+    helpUnreachable = false;
+    _helpKey = null;
   }
 
   /// Returns without joining when the user leaves first.
@@ -247,10 +339,23 @@ class CallController extends ChangeNotifier {
       rethrow;
     }
     if (_room != room) return;
-    phase = CallPhase.talking;
+    phase = help == null ? CallPhase.talking : CallPhase.helping;
     talkingSince ??= DateTime.now();
     weak = false;
     _changed();
+    if (!rejoin && help == null) unawaited(_loadContacts(target));
+  }
+
+  Future<void> _loadContacts(Call target) async {
+    try {
+      final found = await _api.contacts();
+      if (call?.id == target.id) {
+        contacts = found;
+        _changed();
+      }
+    } catch (_) {
+      // Without them the app offers no help, and says nothing it cannot do.
+    }
   }
 
   Future<void> _rejoin(Call target) async {

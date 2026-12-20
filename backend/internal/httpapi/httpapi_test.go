@@ -28,7 +28,16 @@ const key, secret, userToken = "test-key", "test-secret-that-is-long-enough-000"
 
 type noRooms struct {
 	*rooms.LiveKit
-	jobs *[]calls.Job
+	jobs   *[]calls.Job
+	remove func(context.Context, string, uuid.UUID) error
+}
+
+func (noRooms) Dial(context.Context, string, calls.Contact) error { return nil }
+func (n noRooms) Remove(ctx context.Context, room string, user uuid.UUID) error {
+	if n.remove == nil {
+		return nil
+	}
+	return n.remove(ctx, room, user)
 }
 
 func (noRooms) Close(context.Context, string) error              { return nil }
@@ -46,12 +55,38 @@ func setup(t *testing.T) (http.Handler, *bytes.Buffer) {
 
 func setupJobs(t *testing.T) (http.Handler, *bytes.Buffer, *[]calls.Job) {
 	t.Helper()
-	jobs := &[]calls.Job{}
-	lk := rooms.New("http://127.0.0.1:1", "ws://public.test", key, secret)
-	logs := &bytes.Buffer{}
-	return New(Config{Calls: calls.NewService(noRooms{lk, jobs}, time.Now), UserID: uuid.New(), UserToken: userToken,
+	jobs, logs := &[]calls.Job{}, &bytes.Buffer{}
+	h, _ := build(noRooms{jobs: jobs}, logs)
+	return h, logs, jobs
+}
+
+func setupHelp(t *testing.T, remove func(context.Context, string, uuid.UUID) error) (http.Handler, uuid.UUID) {
+	t.Helper()
+	return build(noRooms{remove: remove}, &bytes.Buffer{})
+}
+
+func build(media noRooms, logs *bytes.Buffer) (http.Handler, uuid.UUID) {
+	media.LiveKit = rooms.New("http://127.0.0.1:1", "ws://public.test", key, secret)
+	service, user := calls.NewService(media, time.Now), uuid.New()
+	service.SetContacts(media, []calls.Contact{{ID: uuid.New(), Name: "ลูก", Relationship: "ลูก", Phone: "+66000000001"}})
+	return New(Config{Calls: service, UserID: user, UserToken: userToken,
+		ContactToken: contactToken, ContactAccess: media.ContactAccess,
 		LiveKitKey: key, LiveKitSecret: secret, Log: slog.New(slog.NewTextHandler(logs, nil)),
-		Ready: func(context.Context) error { return errors.New("down") }}), logs, jobs
+		Ready: func(context.Context) error { return errors.New("down") }}), user
+}
+
+// grantRoom reads which room a token opens.
+func grantRoom(t *testing.T, token string) string {
+	t.Helper()
+	v, err := auth.ParseAPIToken(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, claims, err := v.Verify(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claims.Video.Room
 }
 
 func do(h http.Handler, method, path, token, body string) (int, map[string]any) {

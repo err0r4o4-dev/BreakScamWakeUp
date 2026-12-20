@@ -23,6 +23,12 @@ type fakeRooms struct {
 	startErr error
 	// starting runs while a worker is being asked for, before the provider answers.
 	starting func()
+
+	dials              []dialed
+	removed            []string
+	removedFirst       bool
+	dialErr, removeErr error
+	dialing, removing  func()
 }
 
 func (f *fakeRooms) StartWorker(ctx context.Context, _ string, job Job) (string, error) {

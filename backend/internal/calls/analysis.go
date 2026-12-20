@@ -49,7 +49,7 @@ type run struct {
 func (s *Service) StartAnalysis(ctx context.Context, user, id uuid.UUID) (Call, error) {
 	s.mu.Lock()
 	c, err := s.owned(user, id)
-	if err == nil && c.Status != Active {
+	if err == nil && (c.Status != Active || c.away()) {
 		err = ErrConflict
 	}
 	if err != nil {

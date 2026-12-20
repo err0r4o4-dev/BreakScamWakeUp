@@ -25,6 +25,7 @@ class CallApp extends StatelessWidget {
         CallPhase.idle => WaitingScreen(controller),
         CallPhase.incoming => IncomingScreen(controller),
         CallPhase.connecting || CallPhase.talking => TalkingScreen(controller),
+        CallPhase.helping => HelpScreen(controller),
       },
     ),
   );
@@ -140,6 +141,7 @@ class TalkingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    if (controller.warning && controller.call?.risk == Risk.critical) return EmergencyScreen(controller);
     return _Page(
       key: ValueKey(controller.warning), // a new warning is in view, wherever the user had scrolled
       actions: [
@@ -167,6 +169,17 @@ class TalkingScreen extends StatelessWidget {
           ),
         if (controller.phase == CallPhase.talking) ...[
           AnalysisCard(controller),
+          if (controller.canGetHelp)
+            TextButton.icon(
+              onPressed: controller.requestHelp,
+              icon: const Icon(LucideIcons.lifeBuoy, size: 20),
+              label: const Text('ขอความช่วยเหลือ'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 56),
+                foregroundColor: colors.action,
+                textStyle: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,6 +202,182 @@ class TalkingScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// D2 in docs/UI_DESIGN_BRIEF.md. It never calls anyone by itself: only the user's tap starts help.
+class EmergencyScreen extends StatelessWidget {
+  const EmergencyScreen(this.controller, {super.key});
+
+  final CallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context), text = Theme.of(context).textTheme;
+    final name = controller.contactName;
+    final canHelp = controller.canGetHelp && name != null;
+    return _Page(
+      actions: [
+        if (canHelp)
+          _WideButton(
+            icon: LucideIcons.phoneForwarded,
+            label: 'ออกจากสายและโทรหา$name',
+            fill: AppColors.criticalBorder,
+            ink: const Color(0xFFFFFFFF),
+            onPressed: controller.requestHelp,
+          ),
+        _WideButton(
+          icon: LucideIcons.phoneOff,
+          label: 'วางสาย',
+          fill: colors.hangUp,
+          ink: colors.onHangUp,
+          onPressed: controller.hangUp,
+        ),
+      ],
+      children: [
+        CircleAvatar(
+          radius: 43,
+          backgroundColor: colors.criticalFill,
+          child: Icon(LucideIcons.octagonAlert, size: 40, color: colors.critical),
+        ),
+        Semantics(
+          header: true,
+          liveRegion: true,
+          child: Text(
+            'หยุดก่อน สายนี้อันตราย',
+            textAlign: TextAlign.center,
+            style: text.headlineLarge!.copyWith(color: colors.critical),
+          ),
+        ),
+        Text('อาจมีคนกำลังหลอกคุณ', textAlign: TextAlign.center, style: text.bodyLarge),
+        if (controller.tactics.contains('impersonate_relative'))
+          Text(
+            'วางสาย แล้วโทรกลับเบอร์ที่คุณบันทึกไว้',
+            textAlign: TextAlign.center,
+            style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+          ),
+        if (!canHelp) Text('ยังไม่ได้เพิ่มคนที่ไว้ใจ', textAlign: TextAlign.center, style: text.bodyMedium),
+        TextButton(
+          onPressed: controller.dismissWarning,
+          style: _quietLink(context, colors.action),
+          child: const Text('ฉันปลอดภัย คุยต่อ'),
+        ),
+        const _Hotline(),
+      ],
+    );
+  }
+}
+
+ButtonStyle _quietLink(BuildContext context, Color ink) => TextButton.styleFrom(
+  minimumSize: const Size(48, 56),
+  foregroundColor: ink,
+  textStyle: Theme.of(context).textTheme.labelLarge!.copyWith(decoration: TextDecoration.underline),
+);
+
+/// The app only says the number: the user dials it, from the phone's own dialer.
+class _Hotline extends StatelessWidget {
+  const _Hotline();
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'สายด่วนแจ้งความเสียหาย 1441 โทรจากเครื่องของคุณเอง',
+    textAlign: TextAlign.center,
+    style: Theme.of(context).textTheme.bodyMedium,
+  );
+}
+
+/// D3 and D4 in docs/UI_DESIGN_BRIEF.md, without the countdown (calling a contact by itself is off) and
+/// without a spoken briefing, which does not exist yet.
+class HelpScreen extends StatelessWidget {
+  const HelpScreen(this.controller, {super.key});
+
+  final CallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final name = controller.contactName ?? 'คนที่ไว้ใจ';
+    final help = controller.help, status = help?.status;
+    final talking = status == HelpStatus.connected && controller.talkingSince != null;
+    final failed = status == HelpStatus.failed;
+    final (icon, title, detail) = switch ((status, controller.helpUnreachable)) {
+      (null, true) => (LucideIcons.wifiOff, 'ยังส่งคำขอไม่สำเร็จ', 'คุณออกจากสายเดิมแล้ว กดลองอีกครั้ง'),
+      (null, _) || (HelpStatus.isolating, _) => (LucideIcons.loader, 'กำลังแยกสายเดิมออก', 'รอสักครู่'),
+      (HelpStatus.calling, _) => (LucideIcons.phoneCall, 'กำลังโทรหา$name', 'คนในสายเดิมไม่ได้ยินคุณแล้ว'),
+      (HelpStatus.briefing, _) => (
+        LucideIcons.phoneCall,
+        '$nameรับสายแล้ว กำลังรอกด 1',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      (HelpStatus.connected, _) when talking => (
+        LucideIcons.phoneCall,
+        'คุณกำลังคุยกับ$name',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      (HelpStatus.connected, _) => (
+        LucideIcons.loader,
+        'กำลังเชื่อมต่อกับ$name',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      (HelpStatus.failed, _) => (
+        LucideIcons.phoneOff,
+        'ยังติดต่อคนที่ไว้ใจไม่ได้',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      _ => (LucideIcons.info, 'สายช่วยเหลือจบแล้ว', ''),
+    };
+    return _Page(
+      actions: [
+        if (failed || status == null && controller.helpUnreachable)
+          _WideButton(
+            icon: LucideIcons.refreshCw,
+            label: 'ลองอีกครั้ง',
+            fill: colors.primary,
+            ink: colors.onPrimary,
+            onPressed: controller.requestHelp,
+          ),
+        _WideButton(
+          icon: LucideIcons.phoneOff,
+          label: 'วางสาย',
+          fill: colors.hangUp,
+          ink: colors.onHangUp,
+          onPressed: controller.hangUp,
+        ),
+      ],
+      children: [
+        _Avatar(icon),
+        _Title(title),
+        if (talking) _Elapsed(controller.talkingSince!),
+        if (detail.isNotEmpty)
+          _StatusCard(icon: LucideIcons.info, title: detail, detail: _hint(status), warning: failed),
+        if (failed) const _Hotline(),
+        if (talking)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Toggle(
+                icon: LucideIcons.micOff,
+                label: controller.muted ? 'เปิดไมค์' : 'ปิดไมค์',
+                on: controller.muted,
+                onPressed: () => controller.setMuted(!controller.muted),
+              ),
+              _Toggle(
+                icon: LucideIcons.volume2,
+                label: controller.speaker ? 'ปิดลำโพง' : 'ลำโพง',
+                on: controller.speaker,
+                onPressed: () => controller.setSpeaker(!controller.speaker),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  static String _hint(HelpStatus? status) => switch (status) {
+    HelpStatus.failed => 'ถ้ายังกังวล ให้วางสายนี้ได้เลย',
+    HelpStatus.calling || HelpStatus.briefing => 'ถ้าไม่มีใครรับ ระบบจะโทรหาคนถัดไป',
+    _ => 'อย่าโอนเงินหรือให้ข้อมูลกับสายเดิม',
+  };
 }
 
 String _callerName(CallController controller) => controller.call?.callerPhone ?? 'ไม่แสดงเบอร์';
