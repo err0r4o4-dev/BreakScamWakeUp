@@ -4,9 +4,12 @@ package calls
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
+
+	"breakscamwakeup/backend/internal/risk"
 
 	"github.com/google/uuid"
 )
@@ -26,6 +29,8 @@ const (
 	RingTimeout = 45 * time.Second
 	// Retention is how long a finished call may stay in memory (docs/adr/0004).
 	Retention = time.Hour
+	// HelpPrefix starts the name of every room that holds a trusted contact.
+	HelpPrefix = "help-"
 	// closeTimeout keeps a hung media provider from blocking everything else.
 	closeTimeout = 5 * time.Second
 )
@@ -45,8 +50,20 @@ type Call struct {
 	AnsweredAt  *time.Time
 	EndedAt     *time.Time
 
-	caller   Connection
-	roomOpen bool
+	Analysis AnalysisStatus
+	Risk     risk.State
+
+	// Help is the latest intervention, for as long as it keeps the user away from the caller.
+	Help *uuid.UUID
+
+	caller Connection
+	run    *run
+	helps  []*Intervention
+	// isolated stays true after help failed: only the user's own choice may lead back to a suspicious caller.
+	isolated bool
+	// dropped says the caller's room is closed or must be. closing lists rooms that are still to be closed.
+	dropped bool
+	closing []string
 }
 
 func (c *Call) finished() bool { return c.Status != Ringing && c.Status != Active }
@@ -64,25 +81,37 @@ type Access struct {
 	ExpiresAt time.Time
 }
 
-// Rooms is the media provider. Close must succeed when the room is already gone.
+// Rooms is the media provider. Close and StopWorker must succeed when their target is already gone.
 type Rooms interface {
 	Access(room string, user uuid.UUID) (Access, error)
 	Close(ctx context.Context, room string) error
+	// StartWorker asks a worker to listen to the room. StopWorker takes the returned id.
+	StartWorker(ctx context.Context, room string, job Job) (string, error)
+	StopWorker(ctx context.Context, room, id string) error
+	// Remove takes the user out of the room. It must fail unless the user is known to be gone.
+	Remove(ctx context.Context, room string, user uuid.UUID) error
 }
 
 type Service struct {
 	rooms Rooms
 	now   func() time.Time
+	// background runs work that a request does not wait for.
+	background func(func())
 
-	mu     sync.Mutex
-	byID   map[uuid.UUID]*Call
-	byRoom map[string]*Call
+	dialer   Dialer
+	contacts []Contact
+
+	mu         sync.Mutex
+	byID       map[uuid.UUID]*Call
+	byRoom     map[string]*Call
+	byHelpRoom map[string]*Call
 	// gone holds closed rooms and connections that left, because events may arrive late or twice.
 	gone map[string]time.Time
 }
 
 func NewService(rooms Rooms, now func() time.Time) *Service {
-	return &Service{rooms: rooms, now: now, byID: map[uuid.UUID]*Call{}, byRoom: map[string]*Call{}, gone: map[string]time.Time{}}
+	return &Service{rooms: rooms, now: now, background: func(f func()) { go f() }, byID: map[uuid.UUID]*Call{},
+		byRoom: map[string]*Call{}, byHelpRoom: map[string]*Call{}, gone: map[string]time.Time{}}
 }
 
 // CallerJoined starts ringing. Repeated events for one room never create a second call.
@@ -105,7 +134,7 @@ func (s *Service) CallerJoined(owner uuid.UUID, room string, caller Connection, 
 		return err
 	}
 	c := &Call{ID: id, UserID: owner, Room: room, CallerPhone: phone, Status: Ringing,
-		StartedAt: s.now(), caller: caller, roomOpen: true}
+		StartedAt: s.now(), Analysis: AnalysisOff, Risk: risk.New(), caller: caller}
 	s.byID[id], s.byRoom[room] = c, c
 	return nil
 }
@@ -123,9 +152,9 @@ func (s *Service) CallerLeft(ctx context.Context, room, callerSID string, replac
 		s.mu.Unlock()
 		return nil
 	}
-	s.hangUp(c)
+	s.callerGone(c)
 	s.mu.Unlock()
-	return s.closeRoom(ctx, c)
+	return s.closeRooms(ctx, c)
 }
 
 // RoomClosed records that the provider ended the room itself.
@@ -134,8 +163,8 @@ func (s *Service) RoomClosed(room string) {
 	defer s.mu.Unlock()
 	s.gone[room] = s.now()
 	if c := s.byRoom[room]; c != nil {
-		s.hangUp(c)
-		c.roomOpen = false
+		s.callerGone(c)
+		c.closing = slices.DeleteFunc(c.closing, func(r string) bool { return r == room })
 	}
 }
 
@@ -145,6 +174,7 @@ func (s *Service) List(user uuid.UUID) []Call {
 	out := []Call{}
 	for _, c := range s.byID {
 		if c.UserID == user && !c.finished() {
+			s.checkWorker(c)
 			out = append(out, *c)
 		}
 	}
@@ -173,7 +203,16 @@ func (s *Service) Answer(user, id uuid.UUID) (Access, error) {
 	if c.finished() {
 		return Access{}, ErrConflict
 	}
-	access, err := s.rooms.Access(c.Room, user)
+	room := c.Room
+	if c.away() {
+		// Only a contact who accepted may hear the user, and the caller never again.
+		a := c.help().current()
+		if a == nil || a.Status != AttemptAccepted {
+			return Access{}, ErrConflict
+		}
+		room = a.room
+	}
+	access, err := s.rooms.Access(room, user)
 	if err != nil {
 		return Access{}, err
 	}
@@ -196,7 +235,7 @@ func (s *Service) Decline(ctx context.Context, user, id uuid.UUID) error {
 	}
 	s.finish(c, Declined)
 	s.mu.Unlock()
-	return s.closeRoom(ctx, c)
+	return s.closeRooms(ctx, c)
 }
 
 func (s *Service) End(ctx context.Context, user, id uuid.UUID) error {
@@ -208,27 +247,34 @@ func (s *Service) End(ctx context.Context, user, id uuid.UUID) error {
 	}
 	s.finish(c, Ended)
 	s.mu.Unlock()
-	return s.closeRoom(ctx, c)
+	return s.closeRooms(ctx, c)
 }
 
 // Sweep times out unanswered calls, retries rooms that failed to close, and deletes old calls.
 func (s *Service) Sweep(ctx context.Context) error {
 	now := s.now()
 	var open []*Call
+	var next []func()
 	s.mu.Lock()
 	for id, c := range s.byID {
 		if c.Status == Ringing && now.Sub(c.StartedAt) >= RingTimeout {
 			s.finish(c, Missed)
 		}
-		if !c.finished() {
-			continue
+		if s.timeOut(c) {
+			h := c.help()
+			next = append(next, func() { s.dialNext(context.Background(), c, h) })
 		}
-		if c.roomOpen {
+		if len(c.closing) > 0 {
 			open = append(open, c)
 		}
-		if now.Sub(*c.EndedAt) >= Retention {
+		if c.finished() && now.Sub(*c.EndedAt) >= Retention {
 			delete(s.byID, id)
 			delete(s.byRoom, c.Room)
+			for _, h := range c.helps {
+				for _, a := range h.Attempts {
+					delete(s.byHelpRoom, a.room)
+				}
+			}
 		}
 	}
 	for key, at := range s.gone {
@@ -237,25 +283,40 @@ func (s *Service) Sweep(ctx context.Context) error {
 		}
 	}
 	s.mu.Unlock()
+	for _, dial := range next {
+		s.background(dial)
+	}
 	var errs []error
 	for _, c := range open {
-		errs = append(errs, s.closeRoom(ctx, c))
+		errs = append(errs, s.closeRooms(ctx, c))
 	}
 	return errors.Join(errs...)
 }
 
 func (s *Service) owned(user, id uuid.UUID) (*Call, error) {
 	if c := s.byID[id]; c != nil && c.UserID == user {
+		s.checkWorker(c)
 		return c, nil
 	}
 	return nil, ErrNotFound
 }
 
-func (s *Service) hangUp(c *Call) {
-	if c.Status == Ringing {
+// callerGone ends the call, unless the user is getting help without the caller.
+func (s *Service) callerGone(c *Call) {
+	switch {
+	case c.away():
+	case c.Status == Ringing:
 		s.finish(c, Missed)
-	} else {
+	default:
 		s.finish(c, Ended)
+	}
+	s.drop(c)
+}
+
+// drop has the caller's room closed, once.
+func (s *Service) drop(c *Call) {
+	if !c.dropped {
+		c.dropped, c.closing = true, append(c.closing, c.Room)
 	}
 }
 
@@ -264,24 +325,35 @@ func (s *Service) finish(c *Call, status Status) {
 	if !c.finished() {
 		now := s.now()
 		c.Status, c.EndedAt = status, &now
+		if c.run != nil { // the worker leaves with the room
+			c.run, c.Analysis = nil, AnalysisStopped
+			c.Risk.Silence()
+		}
+		s.drop(c)
+		s.endHelp(c)
 	}
 }
 
-// closeRoom disconnects everyone. A failure leaves roomOpen set, so a repeat or Sweep tries again.
-func (s *Service) closeRoom(ctx context.Context, c *Call) error {
+// closeRooms disconnects everyone in rooms that are no longer needed. What fails stays listed, so a repeat or Sweep
+// tries again.
+func (s *Service) closeRooms(ctx context.Context, c *Call) error {
 	s.mu.Lock()
-	open := c.roomOpen
+	closing := slices.Clone(c.closing)
 	s.mu.Unlock()
-	if !open {
-		return nil
+	var errs []error
+	for _, room := range closing {
+		bounded, cancel := context.WithTimeout(ctx, closeTimeout)
+		err := s.rooms.Close(bounded, room)
+		cancel()
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		s.mu.Lock()
+		if i := slices.Index(c.closing, room); i >= 0 {
+			c.closing = slices.Delete(c.closing, i, i+1)
+		}
+		s.mu.Unlock()
 	}
-	ctx, cancel := context.WithTimeout(ctx, closeTimeout)
-	defer cancel()
-	if err := s.rooms.Close(ctx, c.Room); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	c.roomOpen = false
-	s.mu.Unlock()
-	return nil
+	return errors.Join(errs...)
 }

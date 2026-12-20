@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'analysis_view.dart';
+import 'call_api.dart';
 import 'call_controller.dart';
 import 'theme.dart';
 
@@ -23,6 +25,7 @@ class CallApp extends StatelessWidget {
         CallPhase.idle => WaitingScreen(controller),
         CallPhase.incoming => IncomingScreen(controller),
         CallPhase.connecting || CallPhase.talking => TalkingScreen(controller),
+        CallPhase.helping => HelpScreen(controller),
       },
     ),
   );
@@ -111,14 +114,25 @@ class _IncomingScreenState extends State<IncomingScreen> {
         const _Avatar(LucideIcons.user),
         _Title(_callerName(controller)),
         _Subtitle(LucideIcons.phoneCall, active ? 'สายนี้ยังคุยค้างอยู่' : 'สายเรียกเข้า'),
-        const _NotAnalyzed(),
+        if (controller.call?.analysis case Analysis.starting || Analysis.active)
+          const _StatusCard(
+            icon: LucideIcons.audioLines,
+            title: 'AI ยังฟังสายนี้อยู่',
+            detail: 'กลับเข้าสายเพื่อหยุดวิเคราะห์',
+          )
+        else
+          const _StatusCard(
+            icon: LucideIcons.micOff,
+            title: 'AI ไม่ได้ฟังสายนี้',
+            detail: 'เริ่มวิเคราะห์ได้หลังรับสาย',
+          ),
         if (controller.notice case final notice?) _Notice(notice),
       ],
     );
   }
 }
 
-/// C2 in docs/UI_DESIGN_BRIEF.md, with only the controls that work today.
+/// C2 in docs/UI_DESIGN_BRIEF.md, with only the controls that work today, and D1 at the top when the risk is serious.
 class TalkingScreen extends StatelessWidget {
   const TalkingScreen(this.controller, {super.key});
 
@@ -127,7 +141,9 @@ class TalkingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    if (controller.warning && controller.call?.risk == Risk.critical) return EmergencyScreen(controller);
     return _Page(
+      key: ValueKey(controller.warning), // a new warning is in view, wherever the user had scrolled
       actions: [
         _WideButton(
           icon: LucideIcons.phoneOff,
@@ -138,7 +154,7 @@ class TalkingScreen extends StatelessWidget {
         ),
       ],
       children: [
-        const _Avatar(LucideIcons.user),
+        if (controller.warning) RiskWarning(controller) else const _Avatar(LucideIcons.user),
         _Title(_callerName(controller)),
         if (controller.talkingSince case final since?)
           _Elapsed(since)
@@ -151,8 +167,211 @@ class TalkingScreen extends StatelessWidget {
             detail: 'กำลังเชื่อมต่อใหม่',
             warning: true,
           ),
-        const _NotAnalyzed(),
-        if (controller.phase == CallPhase.talking)
+        if (controller.phase == CallPhase.talking) ...[
+          AnalysisCard(controller),
+          if (controller.canGetHelp)
+            TextButton.icon(
+              onPressed: controller.requestHelp,
+              icon: const Icon(LucideIcons.lifeBuoy, size: 20),
+              label: const Text('ขอความช่วยเหลือ'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 56),
+                foregroundColor: colors.action,
+                textStyle: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Toggle(
+                icon: LucideIcons.micOff,
+                label: controller.muted ? 'เปิดไมค์' : 'ปิดไมค์',
+                on: controller.muted,
+                onPressed: () => controller.setMuted(!controller.muted),
+              ),
+              _Toggle(
+                icon: LucideIcons.volume2,
+                label: controller.speaker ? 'ปิดลำโพง' : 'ลำโพง',
+                on: controller.speaker,
+                onPressed: () => controller.setSpeaker(!controller.speaker),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// D2 in docs/UI_DESIGN_BRIEF.md. It never calls anyone by itself: only the user's tap starts help.
+class EmergencyScreen extends StatelessWidget {
+  const EmergencyScreen(this.controller, {super.key});
+
+  final CallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context), text = Theme.of(context).textTheme;
+    final name = controller.contactName;
+    final canHelp = controller.canGetHelp && name != null;
+    return _Page(
+      actions: [
+        if (canHelp)
+          _WideButton(
+            icon: LucideIcons.phoneForwarded,
+            label: 'ออกจากสายและโทรหา$name',
+            fill: AppColors.criticalBorder,
+            ink: const Color(0xFFFFFFFF),
+            onPressed: controller.requestHelp,
+          ),
+        _WideButton(
+          icon: LucideIcons.phoneOff,
+          label: 'วางสาย',
+          fill: colors.hangUp,
+          ink: colors.onHangUp,
+          onPressed: controller.hangUp,
+        ),
+      ],
+      children: [
+        CircleAvatar(
+          radius: 43,
+          backgroundColor: colors.criticalFill,
+          child: Icon(LucideIcons.octagonAlert, size: 40, color: colors.critical),
+        ),
+        Semantics(
+          header: true,
+          liveRegion: true,
+          child: Text(
+            'หยุดก่อน สายนี้อันตราย',
+            textAlign: TextAlign.center,
+            style: text.headlineLarge!.copyWith(color: colors.critical),
+          ),
+        ),
+        Text('อาจมีคนกำลังหลอกคุณ', textAlign: TextAlign.center, style: text.bodyLarge),
+        if (controller.tactics.contains('impersonate_relative'))
+          Text(
+            'วางสาย แล้วโทรกลับเบอร์ที่คุณบันทึกไว้',
+            textAlign: TextAlign.center,
+            style: text.bodyLarge!.copyWith(fontWeight: FontWeight.w600),
+          ),
+        if (!canHelp) Text('ยังไม่ได้เพิ่มคนที่ไว้ใจ', textAlign: TextAlign.center, style: text.bodyMedium),
+        TextButton(
+          onPressed: controller.dismissWarning,
+          style: _quietLink(context, colors.action),
+          child: const Text('ฉันปลอดภัย คุยต่อ'),
+        ),
+        _Hotline(controller),
+      ],
+    );
+  }
+}
+
+ButtonStyle _quietLink(BuildContext context, Color ink) => TextButton.styleFrom(
+  minimumSize: const Size(48, 56),
+  foregroundColor: ink,
+  textStyle: Theme.of(context).textTheme.labelLarge!.copyWith(decoration: TextDecoration.underline),
+);
+
+/// Opens the phone's own dialer with the number typed in. The user presses call, never the app.
+/// 191 is offered only when help could not be reached (D4); the first warning (D2) offers 1441 alone.
+class _Hotline extends StatelessWidget {
+  const _Hotline(this.controller, {this.police = false});
+
+  final CallController controller;
+  final bool police;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context), text = Theme.of(context).textTheme;
+    Widget button(String label, String number) => OutlinedButton.icon(
+      onPressed: () => controller.callHotline(number),
+      icon: const Icon(LucideIcons.phoneOutgoing, size: 20),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        foregroundColor: colors.action,
+        side: BorderSide(color: colors.action),
+        textStyle: text.labelLarge,
+      ),
+    );
+    return Column(
+      spacing: 8,
+      children: [
+        button('โทรสายด่วน 1441', '1441'),
+        if (police) button('โทร 191 (ตำรวจ)', '191'),
+        Text('เปิดแป้นโทรของเครื่อง คุณกดโทรเอง', textAlign: TextAlign.center, style: text.bodyMedium),
+      ],
+    );
+  }
+}
+
+/// D3 and D4 in docs/UI_DESIGN_BRIEF.md, without the countdown (calling a contact by itself is off) and
+/// without a spoken briefing, which does not exist yet.
+class HelpScreen extends StatelessWidget {
+  const HelpScreen(this.controller, {super.key});
+
+  final CallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final name = controller.contactName ?? 'คนที่ไว้ใจ';
+    final help = controller.help, status = help?.status;
+    final talking = status == HelpStatus.connected && controller.talkingSince != null;
+    final failed = status == HelpStatus.failed;
+    final (icon, title, detail) = switch ((status, controller.helpUnreachable)) {
+      (null, true) => (LucideIcons.wifiOff, 'ยังส่งคำขอไม่สำเร็จ', 'คุณออกจากสายเดิมแล้ว กดลองอีกครั้ง'),
+      (null, _) || (HelpStatus.isolating, _) => (LucideIcons.loader, 'กำลังแยกสายเดิมออก', 'รอสักครู่'),
+      (HelpStatus.calling, _) => (LucideIcons.phoneCall, 'กำลังโทรหา$name', 'คนในสายเดิมไม่ได้ยินคุณแล้ว'),
+      (HelpStatus.briefing, _) => (
+        LucideIcons.phoneCall,
+        '$nameรับสายแล้ว กำลังรอกด 1',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      (HelpStatus.connected, _) when talking => (
+        LucideIcons.phoneCall,
+        'คุณกำลังคุยกับ$name',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      (HelpStatus.connected, _) => (
+        LucideIcons.loader,
+        'กำลังเชื่อมต่อกับ$name',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      (HelpStatus.failed, _) => (
+        LucideIcons.phoneOff,
+        'ยังติดต่อคนที่ไว้ใจไม่ได้',
+        'คนในสายเดิมไม่ได้ยินคุณแล้ว',
+      ),
+      _ => (LucideIcons.info, 'สายช่วยเหลือจบแล้ว', ''),
+    };
+    return _Page(
+      actions: [
+        if (failed || status == null && controller.helpUnreachable)
+          _WideButton(
+            icon: LucideIcons.refreshCw,
+            label: 'ลองอีกครั้ง',
+            fill: colors.primary,
+            ink: colors.onPrimary,
+            onPressed: controller.requestHelp,
+          ),
+        _WideButton(
+          icon: LucideIcons.phoneOff,
+          label: 'วางสาย',
+          fill: colors.hangUp,
+          ink: colors.onHangUp,
+          onPressed: controller.hangUp,
+        ),
+      ],
+      children: [
+        _Avatar(icon),
+        _Title(title),
+        if (talking) _Elapsed(controller.talkingSince!),
+        if (detail.isNotEmpty)
+          _StatusCard(icon: LucideIcons.info, title: detail, detail: _hint(status), warning: failed),
+        if (failed) _Hotline(controller, police: true),
+        if (talking)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,13 +393,19 @@ class TalkingScreen extends StatelessWidget {
       ],
     );
   }
+
+  static String _hint(HelpStatus? status) => switch (status) {
+    HelpStatus.failed => 'ถ้ายังกังวล ให้วางสายนี้ได้เลย',
+    HelpStatus.calling || HelpStatus.briefing => 'ถ้าไม่มีใครรับ ระบบจะโทรหาคนถัดไป',
+    _ => 'อย่าโอนเงินหรือให้ข้อมูลกับสายเดิม',
+  };
 }
 
 String _callerName(CallController controller) => controller.call?.callerPhone ?? 'ไม่แสดงเบอร์';
 
 /// Scrolls its content and keeps the actions on screen at any text size.
 class _Page extends StatelessWidget {
-  const _Page({required this.children, this.actions = const []});
+  const _Page({super.key, required this.children, this.actions = const []});
 
   final List<Widget> children, actions;
 
@@ -295,17 +520,6 @@ class _ElapsedState extends State<_Elapsed> {
     String two(int n) => '$n'.padLeft(2, '0');
     return _Subtitle(LucideIcons.phoneCall, '${two(seconds ~/ 60)}:${two(seconds % 60)}');
   }
-}
-
-class _NotAnalyzed extends StatelessWidget {
-  const _NotAnalyzed();
-
-  @override
-  Widget build(BuildContext context) => const _StatusCard(
-    icon: LucideIcons.micOff,
-    title: 'AI ไม่ได้ฟังสายนี้',
-    detail: 'ยังไม่ได้เปิดการวิเคราะห์',
-  );
 }
 
 class _Notice extends StatelessWidget {

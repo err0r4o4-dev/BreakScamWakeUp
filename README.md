@@ -4,7 +4,7 @@
 
 **Detect. Intervene. Protect.**
 
-> **สถานะ:** กำลังทำ Phase 2 โดย Phase 0 และ 1 ยังมีงานค้าง มีชุดทดสอบการตรวจจับ และมี backend กับแอป Android สำหรับรับสายทดสอบในเครื่อง ยังใช้กับสายจริงไม่ได้
+> **สถานะ:** กำลังทำ Phase 3 โดย Phase 0–2 ยังมีงานค้าง มีชุดทดสอบการตรวจจับ, backend, AI worker และแอป Android สำหรับทดสอบในเครื่อง ยังไม่เคยทดสอบกับเสียงพูดไทยจริง และยังใช้กับสายจริงไม่ได้
 
 ## ทำงานอย่างไร
 
@@ -51,6 +51,7 @@
 | [ai-worker/benchmark/README.md](ai-worker/benchmark/README.md) | ชุดบทสนทนาจำลองและวิธีวัดผล |
 | [docs/adr/](docs/adr/) | เหตุผลของการตัดสินใจหลัก |
 | [backend/README.md](backend/README.md) | วิธีรันและทดสอบ backend |
+| [ai-worker/README.md](ai-worker/README.md) | วิธีรันและทดสอบ AI worker |
 | [mobile/README.md](mobile/README.md) | วิธีรันและทดสอบแอป |
 | [TODO.md](TODO.md) | งานปัจจุบัน |
 

@@ -42,12 +42,23 @@ func run(log *slog.Logger) error {
 	if len(env["DEV_USER_TOKEN"]) < 32 || len(env["LIVEKIT_API_SECRET"]) < 32 {
 		return errors.New("DEV_USER_TOKEN and LIVEKIT_API_SECRET need at least 32 characters")
 	}
+	contactToken := os.Getenv("DEV_CONTACT_TOKEN")
+	if contactToken != "" && (len(contactToken) < 32 || contactToken == env["DEV_USER_TOKEN"]) {
+		return errors.New("DEV_CONTACT_TOKEN needs at least 32 characters and must differ from DEV_USER_TOKEN")
+	}
 	lk := rooms.New(or("LIVEKIT_URL", "http://127.0.0.1:7880"), or("LIVEKIT_PUBLIC_URL", "ws://127.0.0.1:7880"),
 		env["LIVEKIT_API_KEY"], env["LIVEKIT_API_SECRET"])
 	service := calls.NewService(lk, time.Now)
+	if contactToken != "" { // simulated people: there is no contact list and no real dialing yet
+		service.SetContacts(lk, []calls.Contact{
+			{ID: uuid.Must(uuid.NewV7()), Name: "ลูก (จำลอง)", Relationship: "ลูก", Phone: "+66000000001"},
+			{ID: uuid.Must(uuid.NewV7()), Name: "พี่ (จำลอง)", Relationship: "พี่", Phone: "+66000000002"},
+		})
+	}
 	server := &http.Server{
 		Addr: or("HTTP_ADDR", "127.0.0.1:8080"),
 		Handler: httpapi.New(httpapi.Config{Calls: service, UserID: uuid.New(), UserToken: env["DEV_USER_TOKEN"],
+			ContactToken: contactToken, ContactAccess: lk.ContactAccess,
 			LiveKitKey: env["LIVEKIT_API_KEY"], LiveKitSecret: env["LIVEKIT_API_SECRET"], Ready: lk.Ready, Log: log}),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute,
 	}
@@ -80,7 +91,7 @@ func sweep(ctx context.Context, service *calls.Service, log *slog.Logger) {
 			return
 		case <-tick.C:
 			if err := service.Sweep(ctx); err != nil {
-				log.Error("sweep failed", "error", err)
+				log.Error("sweep failed", "error", calls.LogSafe(err))
 			}
 		}
 	}

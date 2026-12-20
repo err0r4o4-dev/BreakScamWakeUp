@@ -40,6 +40,34 @@ void main() {
     );
   });
 
+  test('reads the analysis, and never takes an unknown value as safe', () async {
+    final calls = await api(200, {
+      'items': [
+        {...item('active'), 'analysisStatus': 'active', 'currentRisk': 'high'},
+        {...item('active'), 'analysisStatus': 'new', 'currentRisk': 'new'},
+      ],
+    }).list();
+    expect(calls.map((c) => (c.analysis, c.risk)), [
+      (Analysis.active, Risk.high),
+      (Analysis.unavailable, Risk.unknown),
+    ]);
+  });
+
+  test('analysis commands and reasons', () async {
+    final seen = <http.Request>[];
+    await api(202, {'id': 'a'}, seen).startAnalysis('a');
+    await api(200, {'id': 'a'}, seen).stopAnalysis('a');
+    final reasons = await api(200, {
+      'tactics': ['fear'],
+    }, seen).tactics('a');
+    expect(reasons, ['fear']);
+    expect(seen.map((r) => '${r.method} ${r.url.path}'), [
+      'POST /v1/calls/a/analysis/start',
+      'POST /v1/calls/a/analysis/stop',
+      'GET /v1/calls/a',
+    ]);
+  });
+
   test('answer returns room access', () async {
     final access = await api(200, {
       'url': 'ws://x',

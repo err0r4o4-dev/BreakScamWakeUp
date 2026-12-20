@@ -16,7 +16,16 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.info,
     required this.medium,
     required this.mediumFill,
+    required this.safe,
+    required this.safeFill,
+    required this.high,
+    required this.highFill,
+    required this.critical,
+    required this.criticalFill,
   });
+
+  /// Borders of a warning, the same in both themes.
+  static const highBorder = Color(0xFFEA580C), criticalBorder = Color(0xFFC52F43);
 
   static const light = AppColors._(
     background: Color(0xFFF7F9FC),
@@ -32,6 +41,12 @@ class AppColors extends ThemeExtension<AppColors> {
     info: Color(0xFFE1F4F4),
     medium: Color(0xFF8C4907),
     mediumFill: Color(0xFFFFF3DE),
+    safe: Color(0xFF107344),
+    safeFill: Color(0xFFE5F8ED),
+    high: Color(0xFFA33D0A),
+    highFill: Color(0xFFFFF0E5),
+    critical: Color(0xFFBB263A),
+    criticalFill: Color(0xFFFFE8EB),
   );
 
   static const dark = AppColors._(
@@ -48,6 +63,12 @@ class AppColors extends ThemeExtension<AppColors> {
     info: Color(0xFF173940),
     medium: Color(0xFFFFC56C),
     mediumFill: Color(0xFF392E24),
+    safe: Color(0xFF65E2A0),
+    safeFill: Color(0xFF12392F),
+    high: Color(0xFFFFB080),
+    highFill: Color(0xFF412B23),
+    critical: Color(0xFFFF8692),
+    criticalFill: Color(0xFF422332),
   );
 
   final Color background,
@@ -61,7 +82,7 @@ class AppColors extends ThemeExtension<AppColors> {
       hangUp,
       onHangUp,
       info;
-  final Color medium, mediumFill;
+  final Color medium, mediumFill, safe, safeFill, high, highFill, critical, criticalFill;
 
   static AppColors of(BuildContext context) => Theme.of(context).extension<AppColors>()!;
 

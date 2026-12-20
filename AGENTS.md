@@ -4,7 +4,7 @@
 
 - Build a mobile app that analyzes forwarded phone calls in real time, warns the user about likely scams, and connects the user to a trusted contact.
 - The first version covers phone calls only. Do not add LINE, Messenger, WhatsApp, or video support unless the user approves a scope change.
-- The repository contains documents, the Phase 1 detection benchmark, and the Phase 2 call backend and Android app for local development. Do not describe a planned component as implemented.
+- The repository contains documents, the Phase 1 detection benchmark, and the Phase 2 and 3 call backend, AI worker, and Android app for local development. Do not describe a planned component as implemented.
 - Keep changes focused on the current task. Do not add speculative features.
 
 ## Development Workflow
@@ -41,10 +41,10 @@ Create the directories marked planned when their phase starts.
 - `docs/`: product, architecture, API, security, and design documents.
 - `docs/openapi.yaml`: source of truth for the HTTP API.
 - `docs/adr/`: architecture decision records.
-- `mobile/`: Flutter app, Android only, with the incoming-call and in-call screens. Read `mobile/README.md` before running it.
-- `backend/`: Go API and call control. The risk policy is planned. Read `backend/README.md` before running it.
+- `mobile/`: Flutter app, Android only, with the incoming-call, in-call, and risk warning screens. Read `mobile/README.md` before running it.
+- `backend/`: Go API, call control, and the risk policy in `internal/risk/`. Read `backend/README.md` before running it.
 - `ai-worker/benchmark/`: synthetic conversations and the offline scoring script. Never use the `test` split to tune prompts.
-- `ai-worker/` (planned): Python speech-to-text and analysis worker.
+- `ai-worker/worker/`: Python speech-to-text and analysis worker. It runs the prompt in `ai-worker/benchmark/prompts/`. Read `ai-worker/README.md` before running it.
 - `infra/compose.yaml`: local LiveKit server. Deployment files are planned.
 
 ## Backend and AI Rules
@@ -119,7 +119,14 @@ flutter analyze
 flutter test
 ```
 
-No AI worker commands exist yet. Add the real commands here when each component is created.
+Run the worker checks after changing `ai-worker/worker/`, the benchmark prompt, or the `RiskLevel` and `Tactic` enums in `docs/openapi.yaml`:
+
+```powershell
+cd ai-worker
+uv run python -m unittest discover -s tests -t .
+```
+
+Also run `uv run python -m unittest integration.test_call` after changing the worker, the analysis endpoints, or `infra/compose.yaml`. It needs the local LiveKit server, and port 8080 must be free. It uses fake providers and no quota.
 
 - Check document links and parse `docs/openapi.yaml` after editing them.
 - Do not report a check as passed unless it was run.

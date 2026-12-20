@@ -17,6 +17,39 @@ type fakeRooms struct {
 	err    error
 	// deadline reports whether the last Close was bounded.
 	deadline bool
+
+	jobs     []Job
+	stopped  []string
+	startErr error
+	// starting runs while a worker is being asked for, before the provider answers.
+	starting func()
+
+	dials              []dialed
+	removed            []string
+	removedFirst       bool
+	dialErr, removeErr error
+	dialing, removing  func()
+}
+
+func (f *fakeRooms) StartWorker(ctx context.Context, _ string, job Job) (string, error) {
+	f.mu.Lock()
+	f.jobs = append(f.jobs, job)
+	id, during := fmt.Sprintf("worker-%d", len(f.jobs)), f.starting
+	f.mu.Unlock()
+	if _, bounded := ctx.Deadline(); !bounded {
+		return "", errors.New("not bounded")
+	}
+	if during != nil {
+		during()
+	}
+	return id, f.startErr
+}
+
+func (f *fakeRooms) StopWorker(_ context.Context, _, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopped = append(f.stopped, id)
+	return nil
 }
 
 func (f *fakeRooms) Access(room string, user uuid.UUID) (Access, error) {

@@ -6,10 +6,12 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +26,7 @@ import (
 	"github.com/pion/webrtc/v4/pkg/media"
 )
 
-const userToken = "integration-user-token"
+const userToken, contactToken = "integration-user-token", "integration-contact-token"
 
 // peer sends its own frame repeatedly and reports frames from the other side.
 type peer struct {
@@ -103,8 +105,18 @@ func (p *peer) disconnected(t *testing.T) {
 
 func request(t *testing.T, method, path string) (int, map[string]any) {
 	t.Helper()
-	r, _ := http.NewRequest(method, "http://127.0.0.1:8080"+path, nil)
-	r.Header.Set("Authorization", "Bearer "+userToken)
+	return requestAs(t, userToken, method, path)
+}
+
+func requestAs(t *testing.T, token, method, path string) (int, map[string]any) {
+	t.Helper()
+	var body io.Reader
+	if method == "POST" { // the body of a request for help is required, even when empty
+		body = strings.NewReader("{}")
+	}
+	r, _ := http.NewRequest(method, "http://127.0.0.1:8080"+path, body)
+	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Idempotency-Key", uuid.NewString())
 	res, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -144,8 +156,15 @@ func TestCall(t *testing.T) {
 		t.Fatal("LIVEKIT_API_KEY and LIVEKIT_API_SECRET are not set")
 	}
 	lk := rooms.New("http://127.0.0.1:7880", "ws://127.0.0.1:7880", key, secret)
-	server := &http.Server{Handler: httpapi.New(httpapi.Config{Calls: calls.NewService(lk, time.Now), UserID: uuid.New(),
-		UserToken: userToken, LiveKitKey: key, LiveKitSecret: secret, Ready: lk.Ready, Log: slog.New(slog.DiscardHandler)})}
+	service := calls.NewService(lk, time.Now)
+	service.SetContacts(lk, []calls.Contact{{ID: uuid.New(), Name: "first"}, {ID: uuid.New(), Name: "second"}})
+	go func() {
+		for range time.Tick(time.Second) {
+			_ = service.Sweep(context.Background())
+		}
+	}()
+	server := &http.Server{Handler: httpapi.New(httpapi.Config{Calls: service, UserID: uuid.New(),
+		UserToken: userToken, ContactToken: contactToken, ContactAccess: lk.ContactAccess, LiveKitKey: key, LiveKitSecret: secret, Ready: lk.Ready, Log: slog.New(slog.DiscardHandler)})}
 	listener, err := net.Listen("tcp", "127.0.0.1:8080")
 	if err != nil {
 		t.Fatal(err)
@@ -221,4 +240,96 @@ func TestCall(t *testing.T) {
 		waitStatus(t, path, "ended")
 		user.disconnected(t)
 	})
+	t.Run("help isolates the user from the caller", func(t *testing.T) {
+		caller := call(t)
+		path := waitRinging(t)
+		_, access := request(t, "POST", path+"/answer")
+		user := join(t, access["url"].(string), access["token"].(string), "user-audio")
+		user.hears(t, "caller-audio")
+		caller.hears(t, "user-audio")
+
+		code, help := request(t, "POST", path+"/interventions")
+		if code != 202 {
+			t.Fatal(code, help)
+		}
+		user.disconnected(t)
+		caller.gone = make(chan struct{}) // the caller must stay, hearing nothing
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if code, ring := requestAs(t, contactToken, "GET", "/dev/v1/contact-call"); code == 200 && ring["status"] == "calling" {
+				break
+			} else if time.Now().After(end) {
+				t.Fatal("the contact is never called", code, ring)
+			}
+		}
+		if code, _ := request(t, "POST", path+"/answer"); code != 409 {
+			t.Fatal("the user can go back to the caller", code)
+		}
+		// An old token still opens the caller's room. The server must throw the user out again.
+		gone := make(chan struct{})
+		cb := lksdk.NewRoomCallback()
+		cb.OnDisconnected = func() { close(gone) }
+		if back, err := lksdk.ConnectToRoomWithToken(access["url"].(string), access["token"].(string), cb); err == nil {
+			t.Cleanup(back.Disconnect)
+			select {
+			case <-gone:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the user stayed in the caller's room")
+			}
+		}
+		drain(caller)
+
+		_, mine := requestAs(t, contactToken, "POST", "/dev/v1/contact-call/answer")
+		contact := join(t, mine["url"].(string), mine["token"].(string), "contact-audio")
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if _, h := request(t, "GET", path); h["activeInterventionId"] != nil {
+				_, h = request(t, "GET", "/v1/interventions/"+h["activeInterventionId"].(string))
+				if h["status"] == "briefing" {
+					break
+				}
+			}
+			if time.Now().After(end) {
+				t.Fatal("the contact is not briefed")
+			}
+		}
+		if code, _ := requestAs(t, contactToken, "POST", "/dev/v1/contact-call/accept"); code != 204 {
+			t.Fatal(code)
+		}
+		code, access = request(t, "POST", path+"/answer")
+		if code != 200 {
+			t.Fatal(code)
+		}
+		user = join(t, access["url"].(string), access["token"].(string), "user-audio")
+		contact.hears(t, "user-audio")
+		user.hears(t, "contact-audio")
+		caller.disconnected(t) // the suspicious call is over
+		for _, frame := range []string{"user-audio", "contact-audio"} {
+			if n, _ := late(caller, frame, 0); n != 0 {
+				t.Fatal("the caller heard", frame)
+			}
+		}
+		contact.room.Disconnect()
+		waitStatus(t, path, "ended")
+		user.disconnected(t)
+	})
+}
+
+// late counts frames of one kind that arrive in d.
+func late(p *peer, frame string, d time.Duration) (n int, last time.Duration) {
+	start, end := time.Now(), time.After(d)
+	for {
+		select {
+		case f := <-p.got:
+			if f == frame {
+				n, last = n+1, time.Since(start)
+			}
+		case <-end:
+			return
+		}
+	}
+}
+
+func drain(p *peer) {
+	for len(p.got) > 0 {
+		<-p.got
+	}
 }
