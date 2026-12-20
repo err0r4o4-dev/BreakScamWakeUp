@@ -1,10 +1,10 @@
 # SESSION HANDOFF BRIEF
 
-Handoff ID: HND-20261220-210500
-Timestamp: 2026-12-20 21:05:00 +07:00
-Branch/Workspace: `feature/add-phase-2` ที่ `7a47720` (นำ origin 7 commit ยังไม่ push), `d:\!Project\BreakScamWakeUp`, ก่อนเขียนไฟล์นี้มีการแก้ที่ยังไม่ commit คือ `TODO.md` และ `docs/TASKS_FOR_CONTRIBUTORS.md`
+Handoff ID: HND-20261220-211624
+Timestamp: 2026-12-20 21:16:24 +07:00
+Branch/Workspace: `feature/add-phase-2` ที่ `79f8e92` (นำ origin 9 commit ยังไม่ push), `d:\!Project\BreakScamWakeUp`, working tree สะอาดก่อนเขียนไฟล์นี้
 
-Brief ก่อนหน้า `HND-20261220-201548` เป็นประวัติแล้ว ดูได้ด้วย `git show 0a312f9:SESSION_HANDOFF.md`
+Brief ก่อนหน้า `HND-20261220-201548` และ `HND-20261220-210500` เป็นประวัติแล้ว ดูได้ด้วย `git show 0a312f9:SESSION_HANDOFF.md` และ `git show 79f8e92:SESSION_HANDOFF.md`
 
 ## 1. Objective And Authorization
 
@@ -14,15 +14,13 @@ Authorized scope: ผู้ใช้สั่งให้แก้ข้อข�
 
 ## 2. Completed And Verified Work
 
-Changed Files (commit `4c2c484` และ `7a47720` ทำโดยผู้ใช้):
+Changed Files (commit `4c2c484`, `7a47720`, `79f8e92` ทำโดยผู้ใช้ ไม่มีงานค้างที่ยังไม่ commit):
 
 - `backend/internal/calls/intervention.go`: Idempotency-Key เดิมกับ `contactId` ต่างกันคืน `ErrKeyReused` (422)
 - `backend/internal/calls/redact.go`: `LogSafe` ตัดชื่อห้องกับ UUID ออกจาก error ที่ log ใช้ใน `httpapi.unexpected` และ `cmd/api` sweep
 - เทสต์: `intervention_test.go`, `redact_test.go`, `httpapi/intervention_test.go`
 - `docs/openapi.yaml` (คำอธิบาย 422), `TODO.md`
-- `docs/TASKS_FOR_CONTRIBUTORS.md`: แจกงานเล็ก 7 งาน (B1 ถึง B3, F1 ถึง F4)
-
-ยังไม่ commit: ตารางสถานะงานกับกฎ "Claude ห้ามแตะงานของเพื่อน" ใน `docs/TASKS_FOR_CONTRIBUTORS.md` และบรรทัดชี้ไปไฟล์นั้นใน `TODO.md`
+- `docs/TASKS_FOR_CONTRIBUTORS.md`: แจกงานเล็ก 7 งาน (B1 ถึง B3, F1 ถึง F4) พร้อมตารางสถานะและกฎ "Claude ห้ามแตะงานของเพื่อน", บรรทัดชี้ไฟล์นี้ใน `TODO.md`
 
 Test Results (รันในรอบนี้ หลังแก้ backend ก่อน commit `4c2c484`):
 
@@ -59,4 +57,4 @@ Test Results (รันในรอบนี้ หลังแก้ backend �
 
 Next Authorized Action: รอคำสั่งใหม่ ตัวเลือกที่ทำได้โดยไม่ซ้ำกับเพื่อน: เขียนขั้นตอนทดสอบ 3 เครื่อง, สรุปทางเลือกของนโยบายที่ค้าง 2 ข้อให้ผู้ใช้เลือก, ออกแบบ contract ปุ่ม "ฉันปลอดภัย"
 
-Required Approval (ตาม `CLAUDE.md` และ `AGENTS.md`): การใช้ subagent ทุกครั้ง, คำขอไป Deepgram และ 9router (รวม batch 467 คำขอ), บริการเสียเงินและการโทรจริง, เปิดการโทรอัตโนมัติ, dependency หลักใหม่, git commit และ push, การแก้ไฟล์ในขอบเขตงานของเพื่อน
+Required Approval (ตาม `CLAUDE.md` และ `AGENTS.md`): การใช้ subagent ทุกครั้ง, คำขอไป Deepgram และ 9router (รวม batch 467 คำขอ), บริการเสียเงินและการโทรจริง, เปิดการโทรอัตโนมัติ, dependency หลักใหม่, git push (เพื่อนต้อง push ก่อนจึงจะเห็นไฟล์แจกงาน), การแก้ไฟล์ในขอบเขตงานของเพื่อน
