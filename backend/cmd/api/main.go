@@ -91,7 +91,7 @@ func sweep(ctx context.Context, service *calls.Service, log *slog.Logger) {
 			return
 		case <-tick.C:
 			if err := service.Sweep(ctx); err != nil {
-				log.Error("sweep failed", "error", err)
+				log.Error("sweep failed", "error", calls.LogSafe(err))
 			}
 		}
 	}

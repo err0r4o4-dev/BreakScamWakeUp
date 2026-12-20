@@ -154,7 +154,7 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, http.StatusUnauthorized)
 	case errors.Is(err, calls.ErrTooMany):
 		fail(w, r, http.StatusTooManyRequests)
-	case errors.Is(err, errInvalid), errors.Is(err, calls.ErrUnknownContact):
+	case errors.Is(err, errInvalid), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrKeyReused):
 		fail(w, r, http.StatusUnprocessableEntity)
 	default:
 		a.unexpected(w, r, err)
@@ -369,7 +369,7 @@ func utc(t *time.Time) *time.Time {
 }
 
 func (a *api) unexpected(w http.ResponseWriter, r *http.Request, err error) {
-	a.Log.Error("request failed", "requestId", r.Context().Value(requestIDKey{}), "error", err)
+	a.Log.Error("request failed", "requestId", r.Context().Value(requestIDKey{}), "error", calls.LogSafe(err))
 	fail(w, r, http.StatusInternalServerError)
 }
 

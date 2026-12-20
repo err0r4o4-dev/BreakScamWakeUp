@@ -44,6 +44,7 @@ const (
 var (
 	ErrUnknownContact = errors.New("not a trusted contact")
 	ErrTooMany        = errors.New("too many requests for help")
+	ErrKeyReused      = errors.New("idempotency key was used for another request")
 )
 
 // Contact is a person the user trusts.
@@ -76,6 +77,7 @@ type Intervention struct {
 	Attempts   []Attempt
 
 	key     string
+	chosen  *uuid.UUID // who the request named, kept to tell a repeat from another request under the same key
 	queue   []Contact
 	endedAt time.Time
 }
@@ -129,6 +131,9 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 	for _, h := range c.helps {
 		if h.key == key {
 			defer s.mu.Unlock()
+			if !sameContact(h.chosen, contact) {
+				return Intervention{}, ErrKeyReused
+			}
 			return h.snapshot(), nil
 		}
 	}
@@ -144,7 +149,7 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 		s.mu.Unlock()
 		return Intervention{}, err
 	}
-	h := &Intervention{ID: helpID, CallID: c.ID, Status: HelpIsolating, key: key, queue: queue}
+	h := &Intervention{ID: helpID, CallID: c.ID, Status: HelpIsolating, key: key, chosen: contact, queue: queue}
 	c.helps, c.Help = append(c.helps, h), &h.ID
 	worker := c.run
 	if worker != nil { // what the user tells a contact is not analyzed
@@ -184,6 +189,10 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 		s.dialNext(ctx, c, h)
 	})
 	return out, nil
+}
+
+func sameContact(a, b *uuid.UUID) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // queue is everyone in order, or only the contact the user chose: nobody else is called for them.

@@ -970,7 +970,7 @@ paths:
       tags:
       - Interventions
       summary: ขอความช่วยเหลือทันที
-      description: แยกสายเดิมก่อน แล้วจึงโทรหาคนที่ไว้ใจ ส่งซ้ำด้วย Idempotency-Key เดิมได้รายการเดิม ถ้าแยกไม่สำเร็จ status เป็น failed และไม่โทรหาใคร
+      description: แยกสายเดิมก่อน แล้วจึงโทรหาคนที่ไว้ใจ ส่งซ้ำด้วย Idempotency-Key เดิมและ body เดิมได้รายการเดิม ใช้ key เดิมกับ contactId ต่างกันได้ 422 ถ้าแยกไม่สำเร็จ status เป็น failed และไม่โทรหาใคร
       parameters:
       - name: callId
         in: path

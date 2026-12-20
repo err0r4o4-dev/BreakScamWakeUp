@@ -184,6 +184,26 @@ func TestHelpIsStartedOnce(t *testing.T) {
 	}
 }
 
+func TestKeyReusedForAnotherContactIsRefused(t *testing.T) {
+	s, rooms, _, user, id := answered(t)
+	h, err := s.StartIntervention(ctx, user, id, helpKey, &first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartIntervention(ctx, user, id, helpKey, &second.ID); !errors.Is(err, ErrKeyReused) {
+		t.Fatal("a key meant for one contact answered a request for another", err)
+	}
+	if _, err := s.StartIntervention(ctx, user, id, helpKey, nil); !errors.Is(err, ErrKeyReused) {
+		t.Fatal("a request for everyone got the answer for one", err)
+	}
+	if again, err := s.StartIntervention(ctx, user, id, helpKey, &first.ID); err != nil || again.ID != h.ID {
+		t.Fatal("the same request must return the same help", err)
+	}
+	if len(rooms.dials) != 1 {
+		t.Fatal(rooms.dials)
+	}
+}
+
 func TestHelpTriesContactsInOrder(t *testing.T) {
 	s, rooms, now, user, id := answered(t)
 	h := help(t, s, user, id)

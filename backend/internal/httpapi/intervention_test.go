@@ -69,6 +69,9 @@ func TestIntervention(t *testing.T) {
 	if code, _ := send(h, "POST", start, userToken, key+"-2", `{}`); code != 409 {
 		t.Fatal(code)
 	}
+	if code, _ := send(h, "POST", start, userToken, key, `{"contactId":"`+contact["id"].(string)+`"}`); code != 422 {
+		t.Fatal("a key answered a different request", code)
+	}
 	if code, _ := send(h, "GET", "/v1/interventions/"+uuid.NewString(), userToken, "", ""); code != 404 {
 		t.Fatal(code)
 	}
