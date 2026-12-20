@@ -186,18 +186,16 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 	return out, nil
 }
 
-// queue puts the chosen contact before the others.
+// queue is everyone in order, or only the contact the user chose: nobody else is called for them.
 func (s *Service) queue(chosen *uuid.UUID) ([]Contact, error) {
-	queue := slices.Clone(s.contacts)
 	if chosen == nil {
-		return queue, nil
+		return slices.Clone(s.contacts), nil
 	}
-	i := slices.IndexFunc(queue, func(c Contact) bool { return c.ID == *chosen })
+	i := slices.IndexFunc(s.contacts, func(c Contact) bool { return c.ID == *chosen })
 	if i < 0 {
 		return nil, ErrUnknownContact
 	}
-	first := queue[i]
-	return slices.Insert(slices.Delete(queue, i, i+1), 0, first), nil
+	return []Contact{s.contacts[i]}, nil
 }
 
 // dialNext calls contacts until one rings. A contact whose dialing failed is not dialed again: they may have been reached.

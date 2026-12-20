@@ -2086,7 +2086,7 @@ components:
         contactId:
           type: string
           format: uuid
-          description: ไม่ส่ง = ใช้คนแรกตามลำดับ
+          description: ไม่ส่ง = ไล่โทรตามลำดับ ส่ง = โทรเฉพาะคนนี้ ไม่โทรคนอื่นต่อแม้ไม่รับ
     AssessmentInput:
       type: object
       additionalProperties: false

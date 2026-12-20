@@ -216,12 +216,35 @@ func TestHelpTriesContactsInOrder(t *testing.T) {
 	wantStatus(t, s, user, id, Active)
 	again, err := s.StartIntervention(ctx, user, id, "help-request-key-2", &second.ID)
 	if err != nil || rooms.dials[2].contact != second.ID {
-		t.Fatal("the chosen contact comes first", err, rooms.dials)
+		t.Fatal("the chosen contact is called", err, rooms.dials)
 	}
+	// The user picked this person. Nobody else is called for them, however it ends.
 	_ = s.ContactLeft(ctx, rooms.dials[2].room)
-	wantHelp(t, s, user, again.ID, HelpCalling, AttemptRejected, AttemptRinging)
-	if rooms.dials[3].contact != first.ID {
-		t.Fatal(rooms.dials)
+	wantHelp(t, s, user, again.ID, HelpFailed, AttemptRejected)
+	if len(rooms.dials) != 3 {
+		t.Fatal("called someone the user did not choose", rooms.dials)
+	}
+}
+
+func TestChosenContactIsTheOnlyOneCalledEvenWhenNobodyAnswers(t *testing.T) {
+	s, rooms, now, user, id := answered(t)
+	h, err := s.StartIntervention(ctx, user, id, helpKey, &first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(ContactTimeout)
+	_ = s.Sweep(ctx)
+	wantHelp(t, s, user, h.ID, HelpFailed, AttemptNoAnswer)
+	if len(rooms.dials) != 1 {
+		t.Fatal("called someone the user did not choose", rooms.dials)
+	}
+
+	s, rooms, _, user, id = answered(t)
+	rooms.dialErr = errors.New("down")
+	h, _ = s.StartIntervention(ctx, user, id, helpKey, &second.ID)
+	wantHelp(t, s, user, h.ID, HelpFailed, AttemptFailed)
+	if len(rooms.dials) != 1 {
+		t.Fatal("went on to someone the user did not choose", rooms.dials)
 	}
 }
 
