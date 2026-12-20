@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:breakscamwakeup/src/audio_room.dart';
+import 'package:breakscamwakeup/src/background_call.dart';
 import 'package:breakscamwakeup/src/call_api.dart';
 
 const ringing = Call(id: 'call-1', callerPhone: '02-XXX-XXXX', active: false);
@@ -38,6 +39,25 @@ class FakeApi implements CallApi {
   Future<void> end(String id) async {
     log.add('end $id');
     if (endError case final e?) throw e;
+  }
+}
+
+class FakeBackground implements BackgroundCall {
+  Object? error;
+  bool held = false;
+  int holds = 0;
+
+  @override
+  Future<void> hold() async {
+    holds++;
+    if (error case final e?) throw e;
+    held = true;
+  }
+
+  @override
+  Future<void> release() async {
+    held = false;
+    if (error case final e?) throw e;
   }
 }
 
