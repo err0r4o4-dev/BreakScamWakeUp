@@ -36,6 +36,32 @@
 | วิเคราะห์ | combo `LLM-Model` ผ่าน 9router | ยืนยันเป็นตัวเริ่มต้นสำหรับพัฒนา ยังไม่เลือกผู้ให้บริการสำหรับใช้จริง |
 | Data | PostgreSQL, Redis | เสนอ |
 
+## รันในเครื่องด้วย Docker Compose
+
+เปิด Docker Desktop ในโหมด Linux containers และใช้ PowerShell 7 จากโฟลเดอร์หลักของโปรเจกต์ สร้างค่าสำหรับพัฒนาใหม่ใน environment ของหน้าต่างนี้:
+
+```powershell
+$env:LIVEKIT_API_KEY = 'devkey'
+$env:LIVEKIT_API_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+$env:DEV_USER_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+docker compose up --build -d livekit backend
+```
+
+ตรวจสถานะด้วย `docker compose ps` และ `Invoke-RestMethod http://127.0.0.1:8080/readyz`
+
+สำหรับแอป ต้องมี Flutter 3.50.3, JDK 17, Android SDK และ emulator หรือโทรศัพท์ที่เชื่อมด้วย USB ดูชื่ออุปกรณ์จาก `adb devices` แล้วรันจาก PowerShell หน้าต่างเดิม:
+
+```powershell
+cd mobile
+$device = 'emulator-5554'
+foreach ($p in 8080, 7880, 7881) { adb -s $device reverse tcp:$p tcp:$p }
+flutter run -d $device "--dart-define=DEV_USER_TOKEN=$env:DEV_USER_TOKEN"
+```
+
+วิธีทดสอบสายเข้าและญาติจำลองอยู่ใน [mobile/README.md](mobile/README.md) เมื่อเลิกใช้งานให้หยุด Flutter แล้วกลับมาที่โฟลเดอร์หลักและรัน `docker compose down`
+
+หากต้องการรัน integration tests เดิม ให้หยุด Compose ที่โฟลเดอร์หลักก่อน แล้วใช้ LiveKit ใน `infra/compose.yaml` ตาม [backend/README.md](backend/README.md)
+
 ## เอกสาร
 
 | ไฟล์ | เนื้อหา |

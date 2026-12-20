@@ -1,0 +1,48 @@
+# Local development only. Use synthetic conversations.
+name: breakscamwakeup
+services:
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+          node_ip: 127.0.0.1
+        room:
+          auto_create: false
+        keys:
+          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://backend:8080/internal/v1/webhooks/livekit
+
+  backend:
+    build: ./backend
+    depends_on:
+      livekit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      APP_ENV: development
+      HTTP_ADDR: 0.0.0.0:8080
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: ws://127.0.0.1:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+      DEV_USER_TOKEN: ${DEV_USER_TOKEN:?set DEV_USER_TOKEN}
+      DEV_CONTACT_TOKEN: ${DEV_CONTACT_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

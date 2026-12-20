@@ -6,7 +6,7 @@
 
 ## รันในเครื่อง
 
-ต้องมี Flutter 3.50.3, Android SDK และ JDK 17 เปิด LiveKit และ API ตาม [backend/README.md](../backend/README.md) ก่อน แล้วใช้ค่าลับชุดเดียวกันในหน้าต่างนี้
+ต้องมี Flutter 3.50.3, Android SDK และ JDK 17 เปิด LiveKit และ API ตาม [คู่มือ Docker Compose](../README.md#รันในเครื่องด้วย-docker-compose) หรือ [backend/README.md](../backend/README.md) ก่อน แล้วใช้ค่าลับชุดเดียวกันในหน้าต่างนี้
 
 ต่อโทรศัพท์ด้วย USB หรือเปิด emulator แล้วส่ง port กลับมาที่คอมพิวเตอร์ จึงไม่ต้องเปิดบริการออก LAN:
 
@@ -21,6 +21,15 @@ flutter run -d <device> "--dart-define=DEV_USER_TOKEN=$env:DEV_USER_TOKEN"
 ## คุยกันสองเครื่อง
 
 เครื่องที่สองเล่นเป็นคนโทร ส่ง port แบบเดียวกันก่อน แล้วรันจากโฟลเดอร์ `mobile`:
+
+หากเปิด Backend ด้วย Docker Compose:
+
+```powershell
+$call = docker compose -f ../compose.yaml exec -T backend /usr/local/bin/devcall | ConvertFrom-Json
+flutter run -d <device2> -t lib/dev_caller.dart "--dart-define=CALLER_URL=$($call.url)" "--dart-define=CALLER_TOKEN=$($call.token)"
+```
+
+หากรัน Go บนเครื่องโดยตรง:
 
 ```powershell
 $call = go -C ../backend run ./cmd/devcall | ConvertFrom-Json

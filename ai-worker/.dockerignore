@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!uv.lock
+!worker/
+!worker/**/*.py
+!benchmark/
+!benchmark/prompts/
+!benchmark/prompts/v1.md
