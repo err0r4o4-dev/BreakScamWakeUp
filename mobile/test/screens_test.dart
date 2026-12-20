@@ -11,7 +11,7 @@ void main() {
 
   setUp(() {
     api = FakeApi();
-    controller = CallController(api, FakeRoom.new);
+    controller = CallController(api, FakeRoom.new, FakeBackground());
   });
 
   Future<void> show(WidgetTester tester) async {

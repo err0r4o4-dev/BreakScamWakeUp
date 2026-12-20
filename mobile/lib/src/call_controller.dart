@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'audio_room.dart';
+import 'background_call.dart';
 import 'call_api.dart';
 
 enum CallPhase { idle, incoming, connecting, talking }
@@ -13,7 +14,8 @@ enum CallNotice { microphone, failed, ended, lost, moved }
 class CallController extends ChangeNotifier {
   CallController(
     this._api,
-    this._openRoom, {
+    this._openRoom,
+    this._background, {
     this.retryDelay = const Duration(seconds: 2),
     this.closeTimeout = const Duration(seconds: 15),
   });
@@ -22,6 +24,7 @@ class CallController extends ChangeNotifier {
 
   final CallApi _api;
   final AudioRoom Function(AudioRoomCallbacks) _openRoom;
+  final BackgroundCall _background;
   final Duration retryDelay, closeTimeout;
 
   CallPhase phase = CallPhase.idle;
@@ -74,6 +77,9 @@ class CallController extends ChangeNotifier {
       if (next == null && notice != null && notice != CallNotice.lost) notice = CallNotice.ended;
       call = next;
       phase = next == null ? CallPhase.idle : CallPhase.incoming;
+    } else if (call case final current? when weak && !calls.any((c) => c.id == current.id)) {
+      // The SDK keeps retrying a room that is gone. Working audio is left alone: a restarted backend forgets calls.
+      _finish(current, CallNotice.ended);
     }
     _changed();
   }
@@ -158,6 +164,8 @@ class CallController extends ChangeNotifier {
         throw const _MicrophoneRefused();
       }
       if (_room != room) return;
+      // A rejoin may happen off screen, where Android refuses to start this, so it stays on from the first join.
+      if (!rejoin) _bestEffort(_background.hold());
       access ??= await _api.answer(target.id);
       if (_room != room) return;
       await room.connect(access);
@@ -222,6 +230,7 @@ class CallController extends ChangeNotifier {
   void _finish(Call target, CallNotice? reason) {
     if (call?.id != target.id) return;
     _closeRoom();
+    _bestEffort(_background.release());
     call = null;
     phase = CallPhase.idle;
     notice = reason;
@@ -232,6 +241,7 @@ class CallController extends ChangeNotifier {
 
   void _backToIncoming(Call target, CallNotice reason) {
     if (call?.id != target.id) return;
+    _bestEffort(_background.release());
     phase = CallPhase.incoming;
     notice = reason;
     _changed();
@@ -244,6 +254,9 @@ class CallController extends ChangeNotifier {
     if (room != null) _closed = Future.wait([_closed, room.close().catchError((_) {})]).then<void>((_) {});
   }
 
+  /// Staying audible off screen must never cost the user the call itself.
+  void _bestEffort(Future<void> step) => unawaited(step.catchError((_) {}));
+
   void _changed() {
     if (!_disposed) notifyListeners();
   }
@@ -254,6 +267,7 @@ class CallController extends ChangeNotifier {
     call = null; // stops a pending rejoin
     _timer?.cancel();
     _closeRoom();
+    _bestEffort(_background.release());
     super.dispose();
   }
 }

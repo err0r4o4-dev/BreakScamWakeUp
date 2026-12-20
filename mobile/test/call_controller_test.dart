@@ -9,20 +9,27 @@ import 'fakes.dart';
 void main() {
   late FakeApi api;
   late List<FakeRoom> rooms;
+  late FakeBackground background;
   late CallController c;
   Object? prepareError, connectError;
 
   setUp(() {
     api = FakeApi();
     rooms = [];
+    background = FakeBackground();
     prepareError = connectError = null;
-    c = CallController(api, (callbacks) {
-      final room = FakeRoom(callbacks)
-        ..prepareError = prepareError
-        ..connectError = connectError;
-      rooms.add(room);
-      return room;
-    }, retryDelay: Duration.zero);
+    c = CallController(
+      api,
+      (callbacks) {
+        final room = FakeRoom(callbacks)
+          ..prepareError = prepareError
+          ..connectError = connectError;
+        rooms.add(room);
+        return room;
+      },
+      background,
+      retryDelay: Duration.zero,
+    );
   });
 
   Future<void> ring() async {
@@ -200,6 +207,77 @@ void main() {
     expect(c.weak, isFalse);
   });
 
+  test('a call that finished while the connection is down ends on screen', () async {
+    await talk();
+    rooms.single.callbacks.onReconnecting(true);
+    api.calls = [];
+    await c.refresh();
+    expect(c.phase, CallPhase.idle);
+    expect(c.notice, CallNotice.ended);
+    expect(rooms.single.closed, isTrue);
+  });
+
+  test('a backend that lost the call does not cut a working conversation', () async {
+    await talk();
+    api.calls = [];
+    await c.refresh();
+    expect(c.phase, CallPhase.talking);
+    expect(rooms.single.closed, isFalse);
+  });
+
+  test('the call is kept in the background until the user hangs up', () async {
+    await ring();
+    expect(background.held, isFalse);
+    await c.answer();
+    expect(background.held, isTrue);
+    await c.hangUp();
+    expect(background.held, isFalse);
+  });
+
+  test('a refused microphone never starts the background call', () async {
+    prepareError = Exception('denied');
+    await ring();
+    await c.answer();
+    expect(background.holds, 0);
+  });
+
+  test('a failed join stops the background call', () async {
+    connectError = Exception('network');
+    await ring();
+    await c.answer();
+    expect((background.holds, background.held), (1, false));
+  });
+
+  test('a rejoin keeps the background call, because Android may refuse to start it again', () async {
+    await talk();
+    rooms.single.callbacks.onDisconnected(replaced: false);
+    expect(background.held, isTrue);
+    await pumpEventQueue();
+    expect(rooms, hasLength(2));
+    expect((background.holds, background.held), (1, true));
+  });
+
+  test('the background call stops when the call ends or moves to another device', () async {
+    await talk();
+    rooms.single.callbacks.onDisconnected(replaced: true);
+    await pumpEventQueue();
+    expect(background.held, isFalse);
+    await c.answer();
+    expect(background.held, isTrue);
+    api.answerError = const CallGone();
+    rooms.last.callbacks.onDisconnected(replaced: false);
+    await pumpEventQueue();
+    expect((c.phase, background.held), (CallPhase.idle, false));
+  });
+
+  test('a background call that fails to start does not drop the call', () async {
+    background.error = Exception('platform');
+    await talk();
+    expect(c.phase, CallPhase.talking);
+    await c.hangUp();
+    expect(c.phase, CallPhase.idle);
+  });
+
   test('a call taken over by another device is not taken back by itself', () async {
     await talk();
     rooms.single.callbacks.onDisconnected(replaced: true);
@@ -280,11 +358,16 @@ void main() {
   });
 
   test('a room that never closes does not block the next call forever', () async {
-    c = CallController(api, (callbacks) {
-      final room = FakeRoom(callbacks)..closeGate = Completer();
-      rooms.add(room);
-      return room;
-    }, closeTimeout: const Duration(milliseconds: 10));
+    c = CallController(
+      api,
+      (callbacks) {
+        final room = FakeRoom(callbacks)..closeGate = Completer();
+        rooms.add(room);
+        return room;
+      },
+      background,
+      closeTimeout: const Duration(milliseconds: 10),
+    );
     await talk();
     await c.hangUp();
     api.calls = [const Call(id: 'call-2', callerPhone: null, active: false)];
