@@ -261,7 +261,7 @@ class EmergencyScreen extends StatelessWidget {
           style: _quietLink(context, colors.action),
           child: const Text('ฉันปลอดภัย คุยต่อ'),
         ),
-        const _Hotline(),
+        _Hotline(controller),
       ],
     );
   }
@@ -273,16 +273,37 @@ ButtonStyle _quietLink(BuildContext context, Color ink) => TextButton.styleFrom(
   textStyle: Theme.of(context).textTheme.labelLarge!.copyWith(decoration: TextDecoration.underline),
 );
 
-/// The app only says the number: the user dials it, from the phone's own dialer.
+/// Opens the phone's own dialer with the number typed in. The user presses call, never the app.
+/// 191 is offered only when help could not be reached (D4); the first warning (D2) offers 1441 alone.
 class _Hotline extends StatelessWidget {
-  const _Hotline();
+  const _Hotline(this.controller, {this.police = false});
+
+  final CallController controller;
+  final bool police;
 
   @override
-  Widget build(BuildContext context) => Text(
-    'สายด่วนแจ้งความเสียหาย 1441 โทรจากเครื่องของคุณเอง',
-    textAlign: TextAlign.center,
-    style: Theme.of(context).textTheme.bodyMedium,
-  );
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context), text = Theme.of(context).textTheme;
+    Widget button(String label, String number) => OutlinedButton.icon(
+      onPressed: () => controller.callHotline(number),
+      icon: const Icon(LucideIcons.phoneOutgoing, size: 20),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(56),
+        foregroundColor: colors.action,
+        side: BorderSide(color: colors.action),
+        textStyle: text.labelLarge,
+      ),
+    );
+    return Column(
+      spacing: 8,
+      children: [
+        button('โทรสายด่วน 1441', '1441'),
+        if (police) button('โทร 191 (ตำรวจ)', '191'),
+        Text('เปิดแป้นโทรของเครื่อง คุณกดโทรเอง', textAlign: TextAlign.center, style: text.bodyMedium),
+      ],
+    );
+  }
 }
 
 /// D3 and D4 in docs/UI_DESIGN_BRIEF.md, without the countdown (calling a contact by itself is off) and
@@ -349,7 +370,7 @@ class HelpScreen extends StatelessWidget {
         if (talking) _Elapsed(controller.talkingSince!),
         if (detail.isNotEmpty)
           _StatusCard(icon: LucideIcons.info, title: detail, detail: _hint(status), warning: failed),
-        if (failed) const _Hotline(),
+        if (failed) _Hotline(controller, police: true),
         if (talking)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,

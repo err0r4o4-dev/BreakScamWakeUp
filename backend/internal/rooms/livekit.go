@@ -28,6 +28,9 @@ const (
 	WorkerName = "scam-analysis"
 	// tokenTTL only limits joining. LiveKit renews the token while a participant stays connected.
 	tokenTTL = 5 * time.Minute
+	// userTokenTTL is how long the user's token for a call may be used to join. The app joins at once, and asks
+	// again to rejoin. A longer one would still open the caller's room for a while after the user moved to a contact.
+	userTokenTTL = time.Minute
 )
 
 type LiveKit struct {
@@ -43,7 +46,7 @@ func New(serverURL, publicURL, key, secret string) *LiveKit {
 }
 
 func (l *LiveKit) Access(room string, user uuid.UUID) (calls.Access, error) {
-	return l.access(room, user.String())
+	return l.access(room, user.String(), userTokenTTL)
 }
 
 // OpenAsCaller creates a room and lets a development client act as the caller.
@@ -53,7 +56,7 @@ func (l *LiveKit) OpenAsCaller(ctx context.Context, room string) (calls.Access, 
 	if err != nil {
 		return calls.Access{}, err
 	}
-	return l.access(room, CallerIdentity)
+	return l.access(room, CallerIdentity, tokenTTL)
 }
 
 // Dial opens a room where a simulated contact can answer. No phone number is called.
@@ -65,16 +68,16 @@ func (l *LiveKit) Dial(ctx context.Context, room string, _ calls.Contact) error 
 
 // ContactAccess lets a development client act as the contact who was dialed.
 func (l *LiveKit) ContactAccess(room string) (calls.Access, error) {
-	return l.access(room, ContactIdentity)
+	return l.access(room, ContactIdentity, tokenTTL)
 }
 
-func (l *LiveKit) access(room, identity string) (calls.Access, error) {
+func (l *LiveKit) access(room, identity string, ttl time.Duration) (calls.Access, error) {
 	yes, no := true, false
 	grant := &auth.VideoGrant{RoomJoin: true, Room: room, CanSubscribe: &yes, CanPublishData: &no}
 	grant.SetCanPublishSources([]livekit.TrackSource{livekit.TrackSource_MICROPHONE})
 	token, err := auth.NewAccessToken(l.key, l.secret).
-		SetIdentity(identity).SetValidFor(tokenTTL).SetVideoGrant(grant).ToJWT()
-	return calls.Access{URL: l.publicURL, Token: token, ExpiresAt: time.Now().Add(tokenTTL)}, err
+		SetIdentity(identity).SetValidFor(ttl).SetVideoGrant(grant).ToJWT()
+	return calls.Access{URL: l.publicURL, Token: token, ExpiresAt: time.Now().Add(ttl)}, err
 }
 
 func (l *LiveKit) Close(ctx context.Context, room string) error {

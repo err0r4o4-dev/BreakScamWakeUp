@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'audio_room.dart';
 import 'background_call.dart';
 import 'call_api.dart';
+import 'dialer.dart';
 
 enum CallPhase { idle, incoming, connecting, talking, helping }
 
@@ -17,6 +18,7 @@ class CallController extends ChangeNotifier {
     this._api,
     this._openRoom,
     this._background, {
+    this.dialer = const AndroidDialer(),
     this.retryDelay = const Duration(seconds: 2),
     this.closeTimeout = const Duration(seconds: 15),
   });
@@ -26,6 +28,9 @@ class CallController extends ChangeNotifier {
   final CallApi _api;
   final AudioRoom Function(AudioRoomCallbacks) _openRoom;
   final BackgroundCall _background;
+
+  /// Opens the phone's dialer. Only a tap of the user may reach it.
+  final Dialer dialer;
   final Duration retryDelay, closeTimeout;
 
   CallPhase phase = CallPhase.idle;
@@ -187,6 +192,15 @@ class CallController extends ChangeNotifier {
       if (call?.id == latest.id) tactics = found;
     } catch (_) {
       // The level matters more than the reasons, and the next check asks again.
+    }
+  }
+
+  /// The user taps a hotline. A phone that cannot open its dialer leaves the number on screen to dial by hand.
+  Future<void> callHotline(String number) async {
+    try {
+      await dialer.dial(number);
+    } catch (_) {
+      // The number stays on screen.
     }
   }
 

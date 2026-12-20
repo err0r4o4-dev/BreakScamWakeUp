@@ -255,7 +255,8 @@ func (s *Service) Intervention(user, id uuid.UUID) (Intervention, error) {
 func (s *Service) UserJoined(ctx context.Context, room string) error {
 	s.mu.Lock()
 	c := s.byRoom[room]
-	back := c != nil && !c.finished() && c.away()
+	// A call that is over still has its room open until closing succeeds, and a token may still open it.
+	back := c != nil && c.away() && (!c.finished() || slices.Contains(c.closing, room))
 	s.mu.Unlock()
 	if !back {
 		return nil

@@ -321,6 +321,25 @@ func TestUserIsTakenOutOfTheCallersRoomAgain(t *testing.T) {
 	}
 }
 
+func TestUserIsRemovedWhileTheCallersRoomIsStillOpen(t *testing.T) {
+	s, rooms, _, user, id := answered(t)
+	help(t, s, user, id)
+	rooms.err = errors.New("down") // the caller's room cannot be closed yet
+	_ = s.End(ctx, user, id)
+	wantStatus(t, s, user, id, Ended)
+	before := len(rooms.removed)
+	if err := s.UserJoined(ctx, "call-1"); err != nil || len(rooms.removed) != before+1 {
+		t.Fatal("an old token reached the caller of a call that is over but whose room is still open", err)
+	}
+	rooms.err = nil
+	_ = s.Sweep(ctx)
+	before = len(rooms.removed)
+	_ = s.UserJoined(ctx, "call-1")
+	if len(rooms.removed) != before {
+		t.Fatal("kept removing the user from a room that is closed")
+	}
+}
+
 func TestHelpStopsAnalysis(t *testing.T) {
 	s, rooms, _, user, id := analyzing(t)
 	s.SetContacts(rooms, []Contact{first})

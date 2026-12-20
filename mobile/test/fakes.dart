@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:breakscamwakeup/src/audio_room.dart';
 import 'package:breakscamwakeup/src/background_call.dart';
 import 'package:breakscamwakeup/src/call_api.dart';
+import 'package:breakscamwakeup/src/dialer.dart';
 
 const ringing = Call(id: 'call-1', callerPhone: '02-XXX-XXXX', active: false);
 const active = Call(id: 'call-1', callerPhone: '02-XXX-XXXX', active: true);
@@ -89,6 +90,18 @@ class FakeApi implements CallApi {
   Future<List<String>> tactics(String id) async {
     if (tacticsError case final e?) throw e;
     return reasons;
+  }
+}
+
+class FakeDialer implements Dialer {
+  /// What the user asked the phone to dial, in order.
+  final numbers = <String>[];
+  Object? error;
+
+  @override
+  Future<void> dial(String number) async {
+    numbers.add(number);
+    if (error case final e?) throw e;
   }
 }
 

@@ -8,15 +8,17 @@ import 'fakes.dart';
 
 void main() {
   late FakeApi api;
+  late FakeDialer dialer;
   late CallController controller;
 
   setUp(() {
     api = FakeApi();
+    dialer = FakeDialer();
   });
 
   Future<void> show(WidgetTester tester) async {
     // Built here, not in setUp: its futures must belong to the zone the test runs in.
-    controller = CallController(api, FakeRoom.new, FakeBackground());
+    controller = CallController(api, FakeRoom.new, FakeBackground(), dialer: dialer);
     await tester.pumpWidget(CallApp(controller));
     addTearDown(() => tester.pumpWidget(const SizedBox()));
   }
@@ -137,7 +139,12 @@ void main() {
       expect(find.text('วางสาย'), findsOneWidget);
       expect(find.text('ฉันปลอดภัย คุยต่อ'), findsOneWidget);
       expect(find.textContaining('1441'), findsOneWidget);
+      expect(find.textContaining('191'), findsNothing);
       expect(find.text('ปิดไมค์'), findsNothing, reason: 'the call controls are behind the warning');
+      expect(dialer.numbers, isEmpty, reason: 'only the user starts a call to a hotline');
+      await tester.tap(find.text('โทรสายด่วน 1441'));
+      await tester.pump();
+      expect(dialer.numbers, ['1441']);
     });
 
     testWidgets('without a trusted contact the only way out is to hang up', (tester) async {
@@ -190,6 +197,19 @@ void main() {
       expect(find.textContaining('1441'), findsOneWidget);
       expect(find.text('ลองอีกครั้ง'), findsOneWidget);
       expect(find.text('วางสาย'), findsOneWidget);
+      expect(dialer.numbers, isEmpty);
+      await tester.tap(find.text('โทร 191 (ตำรวจ)'));
+      await tester.pump();
+      expect(dialer.numbers, ['191']);
+    });
+
+    testWidgets('a phone that cannot dial does not break the screen', (tester) async {
+      await emergency(tester);
+      dialer.error = Exception('no dialer');
+      await tester.tap(find.text('โทรสายด่วน 1441'));
+      await tester.pump();
+      expect(find.text('หยุดก่อน สายนี้อันตราย'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     for (final brightness in Brightness.values) {

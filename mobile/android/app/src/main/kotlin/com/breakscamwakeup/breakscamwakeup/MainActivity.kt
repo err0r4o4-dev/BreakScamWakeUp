@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationAttributes
@@ -33,6 +34,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "breakscamwakeup/dialer")
+            .setMethodCallHandler { call, result ->
+                try {
+                    if (call.method != "dial") return@setMethodCallHandler result.notImplemented()
+                    dial(call.arguments as? String)
+                    result.success(null)
+                } catch (e: RuntimeException) {
+                    result.error("dialer", e.javaClass.simpleName, null)
+                }
+            }
         val service = Intent(this, CallService::class.java)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "breakscamwakeup/background_call")
             .setMethodCallHandler { call, result ->
@@ -53,6 +64,15 @@ class MainActivity : FlutterActivity() {
                     result.error("background_call", e.javaClass.simpleName, null)
                 }
             }
+    }
+
+    /**
+     * Opens the dialer with a hotline typed in. ACTION_DIAL needs no permission and never places the call: the user
+     * presses it. Only these two numbers are accepted, whatever Dart sends.
+     */
+    private fun dial(number: String?) {
+        require(number == "1441" || number == "191") { "not a hotline" }
+        startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
     }
 
     @Suppress("DEPRECATION") // VibratorManager needs Android 12
