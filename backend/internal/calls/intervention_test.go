@@ -379,6 +379,32 @@ func TestHelpStopsAnalysis(t *testing.T) {
 	}
 }
 
+func TestHelpWhileStartingAnalysis(t *testing.T) {
+	s, rooms, _, user, id := answered(t)
+	var (
+		h       Intervention
+		helpErr error
+	)
+	rooms.starting = func() {
+		h, helpErr = s.StartIntervention(ctx, user, id, helpKey, nil)
+	}
+	c, err := s.StartAnalysis(ctx, user, id)
+	if err != nil || c.Analysis != AnalysisStopped {
+		t.Fatalf("analysis = %s, %v; want %s, nil", c.Analysis, err, AnalysisStopped)
+	}
+	if helpErr != nil {
+		t.Fatal(helpErr)
+	}
+	wantHelp(t, s, user, h.ID, HelpCalling, AttemptRinging)
+	wantAnalysis(t, s, user, id, AnalysisStopped, risk.Unknown)
+	if !slices.Equal(rooms.stopped, []string{"worker-1"}) {
+		t.Fatalf("the worker stayed in the call: stopped = %v", rooms.stopped)
+	}
+	if err := s.Assess(id, rooms.jobs[0].Token, risk.Assessment{Sequence: 1, Risk: risk.High}); !errors.Is(err, ErrWorker) {
+		t.Fatalf("late worker assessment = %v; want ErrWorker", err)
+	}
+}
+
 func TestOnlyTheUserStartsHelp(t *testing.T) {
 	s, rooms, now, _, id := analyzing(t)
 	s.SetContacts(rooms, []Contact{first})
