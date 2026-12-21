@@ -7,6 +7,7 @@
 "เอกสารนี้เป็น**ฉบับร่าง** บาง endpoint ยังไม่ได้ทำและจะตอบ `404`": "This document is a **draft**. Some endpoints are not implemented yet and return `404`."
 "## ใช้งานได้แล้วใน backend สำหรับพัฒนา": "## Available in the development backend"
 "- **Calls**: ทุกรายการใน `/v1/calls` ยกเว้น `alert-response` และ `feedback`": "- **Calls**: everything in `/v1/calls` except `alert-response` and `feedback`"
+"- **Contacts**: `GET /v1/contacts`, `POST /v1/contacts`, `PATCH /v1/contacts/{contactId}`, `DELETE /v1/contacts/{contactId}` และ `PUT /v1/contacts/order`": "- **Contacts**: `GET /v1/contacts`, `POST /v1/contacts`, `PATCH /v1/contacts/{contactId}`, `DELETE /v1/contacts/{contactId}` and `PUT /v1/contacts/order`"
 "- **Interventions**: `POST /v1/calls/{callId}/interventions` และ `GET /v1/interventions/{interventionId}`": "- **Interventions**: `POST /v1/calls/{callId}/interventions` and `GET /v1/interventions/{interventionId}`"
 "- **Development**: `/dev/v1/contact-call` เมื่อตั้ง `DEV_CONTACT_TOKEN`": "- **Development**: `/dev/v1/contact-call` when `DEV_CONTACT_TOKEN` is set"
 "- **Internal**: `/internal/v1/calls` และ webhook ของ LiveKit": "- **Internal**: `/internal/v1/calls` and the LiveKit webhook"
