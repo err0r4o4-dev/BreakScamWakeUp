@@ -29,7 +29,7 @@ Swagger ที่ `http://127.0.0.1:8080/dev/docs` อ่านจาก `docs/o
 - [x] B1 คนที่ไว้ใจ (หัวข้อ 1) (เสร็จ 2026-12-22)
 - [x] B2 สถานะการป้องกัน (หัวข้อ 2) (เสร็จ 2026-12-22)
 - [ ] B3 เอกสาร (หัวข้อ 3)
-- [ ] B4 เทสต์ครบตามหัวข้อ "ทดสอบ"
+- [x] B4 เทสต์ครบตามหัวข้อ "ทดสอบ" (เสร็จ 2026-12-22)
 - [ ] B5 ผ่านทุกข้อในหัวข้อ "เสร็จเมื่อ" และส่ง pull request
 
 ### งานที่ F ขอเพิ่ม
@@ -45,9 +45,9 @@ Swagger ที่ `http://127.0.0.1:8080/dev/docs` อ่านจาก `docs/o
 
 ## ก่อนเริ่ม
 
-- [ ] แยก branch จาก `develop` ชื่อ `task/b-contacts-protection`
-- [ ] อ่าน [AGENTS.md](../../AGENTS.md), [backend/README.md](../../backend/README.md), [docs/SECURITY.md](../SECURITY.md) และ [docs/DATABASE.md](../DATABASE.md) ตาราง `trusted_contacts`
-- [ ] อ่านโค้ดที่เกี่ยวข้อง:
+- [ ] แยก branch จาก `develop` ชื่อ `task/b-contacts-protection` (ทำงานบน branch ปัจจุบัน `feature/b1-add-api` ตามที่เปิดไว้)
+- [x] อ่าน [AGENTS.md](../../AGENTS.md), [backend/README.md](../../backend/README.md), [docs/SECURITY.md](../SECURITY.md) และ [docs/DATABASE.md](../DATABASE.md) ตาราง `trusted_contacts`
+- [x] อ่านโค้ดที่เกี่ยวข้อง:
   - `backend/internal/calls/intervention.go`: `Contact`, `SetContacts`, `Contacts`, `queue` (ใช้รายชื่อตอนขอความช่วยเหลือ)
   - `backend/internal/httpapi/httpapi.go`: `require`, `decode`, `problem`, `fail`, `write`
   - `backend/internal/httpapi/intervention.go`: handler `contacts`
@@ -134,7 +134,7 @@ Swagger ที่ `http://127.0.0.1:8080/dev/docs` อ่านจาก `docs/o
 - [x] ไม่มี token ตอบ `401` ทุก endpoint ใหม่
 - [x] ลบคนที่ 1 แล้วขอความช่วยเหลือ ระบบโทรหาคนที่เหลือ ไม่โทรหาคนที่ลบ
 - [x] `GET /v1/protection` ไม่เคยคืน `active` และมี `no_trusted_contact` เมื่อรายชื่อว่าง
-- [ ] รันพร้อมกันหลายคำขอแล้วไม่มี data race: `docker run --rm -v "${PWD}:/src" -w /src golang:1.27 go test -race ./internal/...`
+- [x] รันพร้อมกันหลายคำขอแล้วไม่มี data race: `docker run --rm -v "${PWD}:/src" -w /src golang:1.27 go test -race ./internal/...` (รันโดย mount root repo เป็น `/repo` เพื่อให้เทสต์เห็น `docs/openapi.yaml` — ผ่านทุกแพ็กเกจ)
 
 ## เสร็จเมื่อ
 
