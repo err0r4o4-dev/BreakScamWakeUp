@@ -2,7 +2,30 @@ openapi: 3.1.0
 info:
   title: BreakScamWakeUp API
   version: 0.1.0-draft
-  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น alert-response, feedback), GET /v1/contacts, GET /v1/interventions/{interventionId}, /dev/v1, /internal/v1/calls, webhook ของ LiveKit, /healthz และ /readyz เปิดเอกสารนี้เป็น Swagger UI ได้ที่ /dev/docs ของ backend สำหรับพัฒนา
+  description: |
+    API ของแอปที่วิเคราะห์สายโทรศัพท์ระหว่างคุย เตือนเมื่ออาจเป็นการหลอกลวง และช่วยติดต่อคนที่ไว้ใจ
+
+    เอกสารนี้เป็น**ฉบับร่าง** บาง endpoint ยังไม่ได้ทำและจะตอบ `404`
+
+    ## ใช้งานได้แล้วใน backend สำหรับพัฒนา
+    - **Calls**: ทุกรายการใน `/v1/calls` ยกเว้น `alert-response` และ `feedback`
+    - **Contacts**: `GET /v1/contacts`
+    - **Interventions**: `POST /v1/calls/{callId}/interventions` และ `GET /v1/interventions/{interventionId}`
+    - **Development**: `/dev/v1/contact-call` เมื่อตั้ง `DEV_CONTACT_TOKEN`
+    - **Internal**: `/internal/v1/calls` และ webhook ของ LiveKit
+    - **System**: `/healthz` และ `/readyz`
+
+    ## การยืนยันตัวตน
+    ใส่ token ใน header `Authorization` ระหว่างพัฒนาใช้ค่าของ `DEV_USER_TOKEN`
+    ```
+    Authorization: Bearer <token>
+    ```
+
+    ## ข้อผิดพลาด
+    ตอบเป็น JSON ที่มี `code`, `message` และ `requestId`
+
+    ## เปิดเอกสารนี้
+    เปิดได้ที่ `/dev/docs` ของ backend สำหรับพัฒนา
 servers:
 - url: http://localhost:8080
   description: Local
@@ -10,16 +33,27 @@ security:
 - userAuth: []
 tags:
 - name: Auth
+  description: ขอรหัสและเข้าระบบด้วยเบอร์โทรศัพท์
 - name: Account
+  description: บัญชีผู้ใช้และอุปกรณ์ที่รับสาย
 - name: Consent
+  description: ให้และถอนความยินยอม
 - name: Protection
+  description: การโอนสาย การทดสอบ และการเปิดหรือพักการป้องกัน
 - name: Contacts
+  description: คนที่ไว้ใจ และเบอร์ที่ไม่ต้องวิเคราะห์
 - name: Calls
+  description: รับสาย วางสาย และเริ่มหรือหยุดวิเคราะห์
 - name: Interventions
+  description: ขอความช่วยเหลือจากคนที่ไว้ใจระหว่างสาย
 - name: Realtime
+  description: เหตุการณ์แบบทันที
 - name: Internal
+  description: ใช้ระหว่าง backend, AI worker และ LiveKit เท่านั้น
 - name: Development
+  description: เครื่องญาติจำลอง มีเฉพาะตอนพัฒนา
 - name: System
+  description: ตรวจสถานะของ backend
 paths:
   /v1/auth/otp:
     post:

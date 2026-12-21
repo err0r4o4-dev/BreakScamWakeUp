@@ -34,13 +34,13 @@ go run ./cmd/api
 | `API_SPEC_PATH` | ไฟล์ OpenAPI ที่แสดงใน `/dev/docs` ค่าเริ่มต้น `../docs/openapi.yaml` (เทียบกับโฟลเดอร์ที่รันคำสั่ง) |
 | `LIVEKIT_BIND`, `LIVEKIT_NODE_IP` | ใช้กับ compose เมื่อทดสอบด้วยโทรศัพท์จริงใน LAN ยังไม่ได้ทดสอบ |
 
-## Swagger UI
+## เอกสาร API (Scalar)
 
 เปิด `http://127.0.0.1:8080/dev/docs` ขณะที่ API รันอยู่ หน้านี้อ่าน [docs/openapi.yaml](../docs/openapi.yaml) ใหม่ทุกครั้งที่โหลด แก้ไฟล์แล้ว refresh ได้เลย
 
-- ต้องต่ออินเทอร์เน็ต เพราะโหลด Swagger UI จาก jsDelivr โดยล็อกเวอร์ชันและ hash ไว้
-- กด Authorize แล้วใส่ `DEV_USER_TOKEN` ในช่อง `userAuth` หรือ `DEV_CONTACT_TOKEN` ในช่อง `devContactAuth` หน้าเว็บไม่บันทึก token และส่งไปที่อื่นนอกจาก backend ไม่ได้
-- ปุ่ม Execute ส่งคำขอจริงไปที่ backend endpoint ที่ยังไม่ได้ทำจะตอบ 404
+- ต้องต่ออินเทอร์เน็ต เพราะโหลด Scalar จาก jsDelivr โดยล็อกเวอร์ชันและ hash ไว้
+- ในส่วน Authentication เลือก `userAuth` แล้วใส่ `DEV_USER_TOKEN` หรือเลือก `devContactAuth` แล้วใส่ `DEV_CONTACT_TOKEN` หน้าเว็บไม่บันทึก token และส่งไปที่อื่นนอกจาก backend ไม่ได้
+- ปุ่ม Test Request แล้ว Send ส่งคำขอจริงไปที่ backend endpoint ที่ยังไม่ได้ทำจะตอบ 404
 
 ## ทดสอบ
 

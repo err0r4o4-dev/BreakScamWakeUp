@@ -7,31 +7,45 @@ import (
 	"os"
 )
 
-// The requests go to the server that served this page, because the spec names localhost and the page may be
-// open on 127.0.0.1.
-const docsScript = `SwaggerUIBundle({
+// Requests go to the server that served this page, because the spec names localhost and the page may be open on
+// 127.0.0.1. Features that contact Scalar's own servers are off. Colors are tokens from docs/DESIGN_SYSTEM.md.
+const docsScript = `Scalar.createApiReference("#ui", {
   url: "/dev/docs/openapi.yaml",
-  dom_id: "#ui",
-  validatorUrl: null,
-  requestInterceptor: (r) => {
-    const u = new URL(r.url, location.href);
-    r.url = location.origin + u.pathname + u.search;
-    return r;
-  },
+  servers: [{ url: location.origin, description: "Local" }],
+  darkMode: true,
+  proxyUrl: "",
+  telemetry: false,
+  persistAuth: false,
+  withDefaultFonts: false,
+  showDeveloperTools: "never",
+  hideClientButton: true,
+  agent: { disabled: true },
+  mcp: { disabled: true },
+  customCss: ` + "`" + `
+    :root { --scalar-font: Inter, "IBM Plex Sans Thai", system-ui, sans-serif; }
+    .light-mode {
+      --scalar-color-1: #172033; --scalar-color-2: #526176; --scalar-color-accent: #087E8B;
+      --scalar-background-1: #FFFFFF; --scalar-background-2: #F7F9FC; --scalar-border-color: #DCE4ED;
+    }
+    .dark-mode {
+      --scalar-color-1: #F4F7FD; --scalar-color-2: #B4C4D8; --scalar-color-accent: #5CD8DF;
+      --scalar-background-1: #101827; --scalar-background-2: #1B273B; --scalar-border-color: #304056;
+    }
+  ` + "`" + `,
 });`
 
-// To change the version, also replace both integrity hashes.
+// To change the version, also replace the integrity hash.
 const docsPage = `<!doctype html>
-<html lang="th">
+<html lang="th" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BreakScamWakeUp API</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui.css" integrity="sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc" crossorigin="anonymous">
 </head>
 <body>
 <div id="ui"></div>
-<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/swagger-ui-bundle.js" integrity="sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0/dist/browser/standalone.js" integrity="sha384-xe2T/vWpnA8/GyHv6E94/qAF/Ajwj9UzVI2Q5fRon0voFzu5RRIIc+3+XDsFp5zB" crossorigin="anonymous"></script>
 <script>` + docsScript + `</script>
 </body>
 </html>
@@ -40,8 +54,8 @@ const docsPage = `<!doctype html>
 // docsPolicy keeps a token typed into the page from being sent to another host.
 var docsPolicy = func() string {
 	sum := sha256.Sum256([]byte(docsScript))
-	return "default-src 'none'; connect-src 'self'; img-src data:; style-src https://cdn.jsdelivr.net 'unsafe-inline'; " +
-		"script-src https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/ 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; " +
+	return "default-src 'none'; connect-src 'self'; img-src data:; style-src 'unsafe-inline'; " +
+		"script-src https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0/ 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; " +
 		"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 }()
 

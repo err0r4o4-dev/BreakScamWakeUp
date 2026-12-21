@@ -24,8 +24,16 @@ func TestDocsPage(t *testing.T) {
 		t.Fatal(w.Code, w.Header())
 	}
 	// People paste a token into this page, so its scripts must be pinned and must not send data elsewhere.
-	if n := strings.Count(w.Body.String(), `integrity="sha384-`); n != 2 {
+	page := w.Body.String()
+	if !strings.Contains(page, "Scalar.createApiReference(") {
+		t.Fatal("not a Scalar page")
+	}
+	if n := strings.Count(page, "https://"); n != 1 || strings.Count(page, `integrity="sha384-`) != n {
 		t.Fatal("assets without a pinned hash", n)
+	}
+	// Browser translation sends the page, including API responses, to another company. The policy cannot stop it.
+	if !strings.Contains(page, `translate="no"`) || !strings.Contains(page, `<meta name="google" content="notranslate">`) {
+		t.Fatal("the browser may translate the page")
 	}
 	csp := w.Header().Get("Content-Security-Policy")
 	for _, want := range []string{"default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'"} {

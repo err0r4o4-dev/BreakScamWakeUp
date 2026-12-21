@@ -111,3 +111,12 @@
 - [ ] งานเล็กที่แจกให้ผู้ร่วมพัฒนา (B1 ถึง B3, F1 ถึง F4) อยู่ใน [docs/TASKS_FOR_CONTRIBUTORS.md](docs/TASKS_FOR_CONTRIBUTORS.md) ดูสถานะที่นั่น ไม่ต้องทำซ้ำ
 - [ ] ปุ่ม "ฉันปลอดภัย" ยังไม่แจ้ง backend (ไม่จำเป็นขณะปิดโทรอัตโนมัติ ต้องทำก่อนเปิด)
 - [ ] ตรวจว่า LiveKit SIP ยกเลิกสิทธิ์ของคนโทรเมื่อต่อสายจริง (ADR-0005 ต้องทดลองซ้ำ)
+
+## กำลังทำ: Phase 5 (บางส่วน)
+
+เริ่มตามคำสั่งผู้ใช้ 2026-12-21 โดยพักการทดสอบสายไว้ก่อน แบ่งให้ผู้ร่วมพัฒนา 2 คน ทำพร้อมกันได้
+
+- [ ] งาน B: API คนที่ไว้ใจและสถานะการป้องกัน ([docs/tasks/B-backend-contacts-protection.md](docs/tasks/B-backend-contacts-protection.md))
+- [ ] งาน F: แอป แถบเมนู หน้าหลัก คนที่ไว้ใจ และตั้งค่า ([docs/tasks/F-mobile-home-contacts-settings.md](docs/tasks/F-mobile-home-contacts-settings.md))
+- [ ] ลองแอปกับ backend จริงหลัง merge ทั้งสองงาน
+- [ ] ยังไม่แจก (ต้องตัดสินใจก่อน): Onboarding และ OTP, ตั้งค่าและปิดการโอนสาย, พักการป้องกัน, เบอร์ที่ไม่ต้องวิเคราะห์, push
