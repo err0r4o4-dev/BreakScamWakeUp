@@ -81,6 +81,7 @@ func New(cfg Config) http.Handler {
 		r.Patch("/{contactId}", a.withID("contactId", a.updateContact))
 		r.Delete("/{contactId}", a.withID("contactId", a.deleteContact))
 	})
+	r.With(a.requireUser()).Get("/v1/protection", a.protection)
 	r.With(a.requireUser()).Get("/v1/interventions/{interventionId}", a.withID("interventionId", a.intervention))
 	if a.SpecPath != "" {
 		r.Get("/dev/docs", docs)
