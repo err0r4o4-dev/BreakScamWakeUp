@@ -32,3 +32,22 @@ func TestRefusesUnsafeStart(t *testing.T) {
 		})
 	}
 }
+
+func TestRefusesUnsafeJWTSecret(t *testing.T) {
+	long, other := strings.Repeat("x", 32), strings.Repeat("y", 32)
+	for name, secret := range map[string]string{"short": "short", "same as LiveKit": long, "same as user token": other} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("APP_ENV", "development")
+			t.Setenv("LIVEKIT_API_KEY", "key")
+			t.Setenv("LIVEKIT_API_SECRET", long)
+			t.Setenv("DEV_USER_TOKEN", other)
+			t.Setenv("DEV_CONTACT_TOKEN", "")
+			t.Setenv("JWT_SECRET", secret)
+			t.Setenv("HTTP_ADDR", "invalid")
+			err := run(slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if err == nil || strings.Contains(err.Error(), "listen") {
+				t.Fatal("started", err)
+			}
+		})
+	}
+}

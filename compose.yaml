@@ -40,6 +40,7 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
       DEV_USER_TOKEN: ${DEV_USER_TOKEN:?set DEV_USER_TOKEN}
       DEV_CONTACT_TOKEN: ${DEV_CONTACT_TOKEN:-}
+      JWT_SECRET: ${JWT_SECRET:-}
       API_SPEC_PATH: /docs/openapi.yaml
     volumes:
       - ./docs:/docs:ro

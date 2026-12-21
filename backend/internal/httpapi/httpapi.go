@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"breakscamwakeup/backend/internal/calls"
+	"breakscamwakeup/backend/internal/devjwt"
 	"breakscamwakeup/backend/internal/risk"
 	"breakscamwakeup/backend/internal/rooms"
 
@@ -36,6 +37,8 @@ type Config struct {
 	// UserID and UserToken stand in for real sign-in during development.
 	UserID    uuid.UUID
 	UserToken string
+	// JWTSecret also lets the user routes accept a JWT from cmd/devtoken. Without it only UserToken works.
+	JWTSecret string
 	// ContactToken is for the device that plays a trusted contact. Without it those routes do not exist.
 	ContactToken              string
 	ContactAccess             func(room string) (calls.Access, error)
@@ -60,7 +63,7 @@ func New(cfg Config) http.Handler {
 	r.Get("/readyz", a.ready)
 	r.Post("/internal/v1/webhooks/livekit", a.liveKitWebhook)
 	r.Route("/v1/calls", func(r chi.Router) {
-		r.Use(a.require(a.UserToken))
+		r.Use(a.requireUser())
 		r.Get("/", a.list)
 		r.Get("/{callId}", a.withCall(a.get))
 		r.Post("/{callId}/answer", a.withCall(a.answer))
@@ -70,8 +73,8 @@ func New(cfg Config) http.Handler {
 		r.Post("/{callId}/analysis/stop", a.withCall(a.stopAnalysis))
 		r.Post("/{callId}/interventions", a.withCall(a.startIntervention))
 	})
-	r.With(a.require(a.UserToken)).Get("/v1/contacts", a.contacts)
-	r.With(a.require(a.UserToken)).Get("/v1/interventions/{interventionId}", a.withID("interventionId", a.intervention))
+	r.With(a.requireUser()).Get("/v1/contacts", a.contacts)
+	r.With(a.requireUser()).Get("/v1/interventions/{interventionId}", a.withID("interventionId", a.intervention))
 	if a.SpecPath != "" {
 		r.Get("/dev/docs", docs)
 		r.Get("/dev/docs/openapi.yaml", a.spec)
@@ -119,11 +122,26 @@ func (r *recorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
+// requireUser accepts the static development token, or a JWT when JWTSecret is set.
+func (a *api) requireUser() func(http.Handler) http.Handler {
+	return a.requireToken(func(token string) bool {
+		return same(token, a.UserToken) || devjwt.Verify(a.JWTSecret, token) == nil
+	})
+}
+
 func (a *api) require(want string) func(http.Handler) http.Handler {
+	return a.requireToken(func(token string) bool { return same(token, want) })
+}
+
+func same(token, want string) bool {
+	return want != "" && subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1
+}
+
+func (a *api) requireToken(valid func(string) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if !ok || want == "" || subtle.ConstantTimeCompare([]byte(token), []byte(want)) != 1 {
+			if !ok || !valid(token) {
 				fail(w, r, http.StatusUnauthorized)
 				return
 			}

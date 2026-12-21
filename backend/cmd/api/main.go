@@ -46,6 +46,11 @@ func run(log *slog.Logger) error {
 	if contactToken != "" && (len(contactToken) < 32 || contactToken == env["DEV_USER_TOKEN"]) {
 		return errors.New("DEV_CONTACT_TOKEN needs at least 32 characters and must differ from DEV_USER_TOKEN")
 	}
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret != "" && (len(jwtSecret) < 32 || jwtSecret == env["LIVEKIT_API_SECRET"] ||
+		jwtSecret == env["DEV_USER_TOKEN"] || jwtSecret == contactToken) {
+		return errors.New("JWT_SECRET needs at least 32 characters and must differ from the other secrets and tokens")
+	}
 	lk := rooms.New(or("LIVEKIT_URL", "http://127.0.0.1:7880"), or("LIVEKIT_PUBLIC_URL", "ws://127.0.0.1:7880"),
 		env["LIVEKIT_API_KEY"], env["LIVEKIT_API_SECRET"])
 	service := calls.NewService(lk, time.Now)
@@ -57,7 +62,7 @@ func run(log *slog.Logger) error {
 	}
 	server := &http.Server{
 		Addr: or("HTTP_ADDR", "127.0.0.1:8080"),
-		Handler: httpapi.New(httpapi.Config{Calls: service, UserID: uuid.New(), UserToken: env["DEV_USER_TOKEN"],
+		Handler: httpapi.New(httpapi.Config{Calls: service, UserID: uuid.New(), UserToken: env["DEV_USER_TOKEN"], JWTSecret: jwtSecret,
 			ContactToken: contactToken, ContactAccess: lk.ContactAccess,
 			LiveKitKey: env["LIVEKIT_API_KEY"], LiveKitSecret: env["LIVEKIT_API_SECRET"], Ready: lk.Ready, Log: log,
 			SpecPath: or("API_SPEC_PATH", "../docs/openapi.yaml")}),

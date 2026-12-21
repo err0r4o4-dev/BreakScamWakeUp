@@ -1349,6 +1349,7 @@ components:
     userAuth:
       type: http
       scheme: bearer
+      description: ระหว่างพัฒนาใช้ค่า DEV_USER_TOKEN หรือ JWT จากคำสั่ง devtoken เมื่อตั้ง JWT_SECRET
     workerAuth:
       type: http
       scheme: bearer
