@@ -9,6 +9,8 @@ import (
 
 	"breakscamwakeup/backend/internal/calls"
 	"breakscamwakeup/backend/internal/devjwt"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func TestJWT(t *testing.T) {
@@ -43,5 +45,23 @@ func TestJWT(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), token) {
 		t.Fatal("token logged")
+	}
+}
+
+func TestSpecAsksForJWT(t *testing.T) {
+	var spec struct {
+		Security   []map[string][]string
+		Components struct {
+			SecuritySchemes map[string]struct {
+				BearerFormat string `yaml:"bearerFormat"`
+			} `yaml:"securitySchemes"`
+		}
+	}
+	body := getDocs("../../../docs/openapi.yaml", "/dev/docs/openapi.yaml").Body.Bytes()
+	if err := yaml.Unmarshal(body, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Security) != 1 || spec.Security[0]["JWT"] == nil || spec.Components.SecuritySchemes["JWT"].BearerFormat != "JWT" {
+		t.Fatal("the page does not ask for a JWT", spec.Security)
 	}
 }

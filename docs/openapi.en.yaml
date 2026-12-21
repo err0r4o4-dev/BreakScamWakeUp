@@ -105,7 +105,7 @@
 "ตรวจว่าพร้อมรับงาน": "Check that the service is ready"
 
 # Tokens, errors, and fields
-"ระหว่างพัฒนาใช้ค่า DEV_USER_TOKEN หรือ JWT จากคำสั่ง devtoken เมื่อตั้ง JWT_SECRET": "During development, use the value of DEV_USER_TOKEN, or a JWT from the devtoken command when JWT_SECRET is set."
+"ใส่ JWT จากคำสั่ง devtoken (ต้องตั้ง JWT_SECRET) ระหว่างพัฒนาใช้ DEV_USER_TOKEN แทนได้": "Send a JWT from the devtoken command (JWT_SECRET must be set). During development, DEV_USER_TOKEN also works."
 "token สุ่มที่ใช้ได้กับสายเดียว จนกว่าจะหยุดวิเคราะห์หรือจบสาย ถ้าตอบ 401 worker ต้องออกจากสาย": "Random token for one call, valid until analysis stops or the call ends. On 401, the worker must leave the call."
 "token ของเครื่องญาติจำลอง ใช้กับข้อมูลสายหรือคำสั่งของผู้ใช้ไม่ได้": "The token of the simulated contact's device. It cannot access the user's call data or commands."
 "token ที่ LiveKit ลงลายเซ็น ต้องตรวจคู่กับ hash ของ body": "A token signed by LiveKit. Verify it together with the hash of the body."

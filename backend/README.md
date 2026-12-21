@@ -39,7 +39,7 @@ go run ./cmd/api
 เปิด `http://127.0.0.1:8080/dev/docs` ขณะที่ API รันอยู่ หน้านี้อ่าน [docs/openapi.yaml](../docs/openapi.yaml) ใหม่ทุกครั้งที่โหลด แก้ไฟล์แล้ว refresh ได้เลย
 
 - ต้องต่ออินเทอร์เน็ต เพราะโหลด Scalar จาก jsDelivr โดยล็อกเวอร์ชันและ hash ไว้
-- ในส่วน Authentication เลือก `userAuth` แล้วใส่ `DEV_USER_TOKEN` หรือเลือก `devContactAuth` แล้วใส่ `DEV_CONTACT_TOKEN` หน้าเว็บไม่บันทึก token และส่งไปที่อื่นนอกจาก backend ไม่ได้
+- ในส่วน Authentication เลือก `JWT` แล้วใส่ token จาก `devtoken` (หรือ `DEV_USER_TOKEN`) หรือเลือก `devContactAuth` แล้วใส่ `DEV_CONTACT_TOKEN` หน้าเว็บไม่บันทึก token และส่งไปที่อื่นนอกจาก backend ไม่ได้
 - สวิตช์ TH/EN ข้างปุ่มสลับธีมที่ท้ายเมนู (จอแคบอยู่มุมขวาล่าง) สลับไทยและอังกฤษ คำแปลอยู่ใน [docs/openapi.en.yaml](../docs/openapi.en.yaml) เมื่อแก้ข้อความไทยใน `openapi.yaml` ให้แก้คำแปลด้วย แล้วรัน `go test ./internal/httpapi/` ซึ่งจะแจ้งข้อความที่ยังไม่แปล ศัพท์เทคนิคคงเป็นภาษาอังกฤษ
 - ปุ่ม Test Request แล้ว Send ส่งคำขอจริงไปที่ backend endpoint ที่ยังไม่ได้ทำจะตอบ 404
 
@@ -51,7 +51,7 @@ go run ./cmd/api
 2. ใช้ Docker Compose: `docker compose up --build -d` แล้ว `docker compose exec backend devtoken`
 3. รัน Go โดยตรง: ตั้ง `JWT_SECRET` ใน environment ก่อนรัน API แล้วรัน `go run ./cmd/devtoken` ในหน้าต่างที่มีค่าเดียวกัน
 
-token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (ไม่เกิน `24h`) นำไปใส่ช่อง `userAuth` ใน `/dev/docs` หรือ header `Authorization: Bearer <token>` ใช้กับ route ของผู้ใช้เท่านั้น ไม่ใช้กับ `/dev/v1/contact-call` เปลี่ยน `JWT_SECRET` แล้ว restart เพื่อยกเลิกทุก token
+token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (ไม่เกิน `24h`) นำไปใส่ช่อง `JWT` ใน `/dev/docs` หรือ header `Authorization: Bearer <token>` ใช้กับ route ของผู้ใช้เท่านั้น ไม่ใช้กับ `/dev/v1/contact-call` เปลี่ยน `JWT_SECRET` แล้ว restart เพื่อยกเลิกทุก token
 
 ## ทดสอบ
 

@@ -30,7 +30,7 @@ servers:
 - url: http://localhost:8080
   description: Local
 security:
-- userAuth: []
+- JWT: []
 tags:
 - name: Auth
   description: ขอรหัสและเข้าระบบด้วยเบอร์โทรศัพท์
@@ -1346,10 +1346,11 @@ paths:
       security: []
 components:
   securitySchemes:
-    userAuth:
+    JWT:
       type: http
       scheme: bearer
-      description: ระหว่างพัฒนาใช้ค่า DEV_USER_TOKEN หรือ JWT จากคำสั่ง devtoken เมื่อตั้ง JWT_SECRET
+      bearerFormat: JWT
+      description: ใส่ JWT จากคำสั่ง devtoken (ต้องตั้ง JWT_SECRET) ระหว่างพัฒนาใช้ DEV_USER_TOKEN แทนได้
     workerAuth:
       type: http
       scheme: bearer
