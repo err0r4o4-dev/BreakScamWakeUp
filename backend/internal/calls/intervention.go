@@ -43,6 +43,7 @@ const (
 
 var (
 	ErrUnknownContact = errors.New("not a trusted contact")
+	ErrInvalidOrder   = errors.New("contact order does not match trusted contacts")
 	ErrTooMany        = errors.New("too many requests for help")
 	ErrKeyReused      = errors.New("idempotency key was used for another request")
 )
@@ -65,7 +66,8 @@ type Attempt struct {
 	StartedAt time.Time
 	EndedAt   *time.Time
 
-	room string
+	room    string
+	contact Contact
 	// since is when the contact started to ring, or to listen to the briefing.
 	since time.Time
 }
@@ -114,10 +116,92 @@ func (c *Call) away() bool {
 
 // SetContacts sets who may be called, in order. Call it before serving requests.
 func (s *Service) SetContacts(dialer Dialer, contacts []Contact) {
-	s.dialer, s.contacts = dialer, contacts
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dialer, s.contacts = dialer, slices.Clone(contacts)
 }
 
-func (s *Service) Contacts() []Contact { return s.contacts }
+func (s *Service) Contacts() []Contact {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.contacts)
+}
+
+// AddContact appends a trusted contact and returns it with its 1-based priority.
+func (s *Service) AddContact(name, relationship, phone string) (Contact, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.ContainsFunc(s.contacts, func(c Contact) bool { return c.Phone == phone }) {
+		return Contact{}, 0, ErrConflict
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Contact{}, 0, err
+	}
+	c := Contact{ID: id, Name: name, Relationship: relationship, Phone: phone}
+	s.contacts = append(s.contacts, c)
+	return c, len(s.contacts), nil
+}
+
+// UpdateContact edits the non-nil fields of an existing contact and returns it with its 1-based priority.
+func (s *Service) UpdateContact(id uuid.UUID, name, relationship, phone *string) (Contact, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.contacts, func(c Contact) bool { return c.ID == id })
+	if i < 0 {
+		return Contact{}, 0, ErrNotFound
+	}
+	if phone != nil && slices.ContainsFunc(s.contacts, func(c Contact) bool { return c.ID != id && c.Phone == *phone }) {
+		return Contact{}, 0, ErrConflict
+	}
+	if name != nil {
+		s.contacts[i].Name = *name
+	}
+	if relationship != nil {
+		s.contacts[i].Relationship = *relationship
+	}
+	if phone != nil {
+		s.contacts[i].Phone = *phone
+	}
+	return s.contacts[i], i + 1, nil
+}
+
+// DeleteContact removes a contact. Remaining contacts keep contiguous 1-based priority.
+func (s *Service) DeleteContact(id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.contacts, func(c Contact) bool { return c.ID == id })
+	if i < 0 {
+		return ErrNotFound
+	}
+	s.contacts = slices.Delete(s.contacts, i, i+1)
+	return nil
+}
+
+// ReorderContacts replaces the contact order. ids must contain every existing contact ID exactly once.
+func (s *Service) ReorderContacts(ids []uuid.UUID) ([]Contact, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(ids) == 0 || len(ids) != len(s.contacts) {
+		return nil, ErrInvalidOrder
+	}
+	byID := make(map[uuid.UUID]Contact, len(s.contacts))
+	for _, c := range s.contacts {
+		byID[c.ID] = c
+	}
+	seen := make(map[uuid.UUID]bool, len(ids))
+	reordered := make([]Contact, 0, len(ids))
+	for _, id := range ids {
+		c, ok := byID[id]
+		if !ok || seen[id] {
+			return nil, ErrInvalidOrder
+		}
+		seen[id] = true
+		reordered = append(reordered, c)
+	}
+	s.contacts = reordered
+	return slices.Clone(s.contacts), nil
+}
 
 // StartIntervention is the user asking for help. A repeated key returns the same intervention and dials nobody.
 // It returns once the user is isolated, or with HelpFailed when that could not be confirmed.
@@ -222,7 +306,7 @@ func (s *Service) dialNext(ctx context.Context, c *Call, h *Intervention) {
 		}
 		contact, room, now := h.queue[0], HelpPrefix+uuid.NewString(), s.now()
 		h.queue, h.Status = h.queue[1:], HelpCalling
-		h.Attempts = append(h.Attempts, Attempt{ContactID: contact.ID, Status: AttemptRinging, StartedAt: now, room: room, since: now})
+		h.Attempts = append(h.Attempts, Attempt{ContactID: contact.ID, Status: AttemptRinging, StartedAt: now, room: room, contact: contact, since: now})
 		n := len(h.Attempts) - 1
 		s.byHelpRoom[room] = c
 		s.mu.Unlock()
@@ -335,8 +419,7 @@ func (s *Service) Calling(user uuid.UUID) (Ring, bool) {
 			continue
 		}
 		if a := h.current(); a != nil {
-			i := slices.IndexFunc(s.contacts, func(t Contact) bool { return t.ID == a.ContactID })
-			return Ring{Room: a.room, Contact: s.contacts[i], Status: h.Status}, true
+			return Ring{Room: a.room, Contact: a.contact, Status: h.Status}, true
 		}
 	}
 	return Ring{}, false
