@@ -40,6 +40,7 @@ go run ./cmd/api
 
 - ต้องต่ออินเทอร์เน็ต เพราะโหลด Scalar จาก jsDelivr โดยล็อกเวอร์ชันและ hash ไว้
 - ในส่วน Authentication เลือก `userAuth` แล้วใส่ `DEV_USER_TOKEN` หรือเลือก `devContactAuth` แล้วใส่ `DEV_CONTACT_TOKEN` หน้าเว็บไม่บันทึก token และส่งไปที่อื่นนอกจาก backend ไม่ได้
+- สวิตช์ TH/EN ข้างปุ่มสลับธีมที่ท้ายเมนู (จอแคบอยู่มุมขวาล่าง) สลับไทยและอังกฤษ คำแปลอยู่ใน [docs/openapi.en.yaml](../docs/openapi.en.yaml) เมื่อแก้ข้อความไทยใน `openapi.yaml` ให้แก้คำแปลด้วย แล้วรัน `go test ./internal/httpapi/` ซึ่งจะแจ้งข้อความที่ยังไม่แปล ศัพท์เทคนิคคงเป็นภาษาอังกฤษ
 - ปุ่ม Test Request แล้ว Send ส่งคำขอจริงไปที่ backend endpoint ที่ยังไม่ได้ทำจะตอบ 404
 
 ## ทดสอบ

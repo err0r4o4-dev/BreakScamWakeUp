@@ -7,8 +7,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func getDocs(specPath, path string) *httptest.ResponseRecorder {
@@ -63,5 +66,94 @@ func TestDocsWithoutSpec(t *testing.T) {
 	}
 	if w := getDocs(filepath.Join(t.TempDir(), "missing.yaml"), "/dev/docs/openapi.yaml"); w.Code != http.StatusNotFound {
 		t.Fatal("missing file", w.Code)
+	}
+}
+
+var (
+	thai      = regexp.MustCompile(`\p{Thai}`)
+	technical = regexp.MustCompile(`[A-Za-z0-9_/{}-]{2,}`)
+)
+
+// texts lists every scalar of a spec in order.
+func texts(t *testing.T, body []byte) []string {
+	t.Helper()
+	var root yaml.Node
+	if err := yaml.Unmarshal(body, &root); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		if n.Kind == yaml.ScalarNode {
+			out = append(out, n.Value)
+		}
+		for _, child := range n.Content {
+			walk(child)
+		}
+	}
+	walk(&root)
+	return out
+}
+
+func TestDocsHaveALanguageButton(t *testing.T) {
+	if page := getDocs("../../../docs/openapi.yaml", "/dev/docs").Body.String(); !strings.Contains(page, `<button id="lang" type="button" aria-label="English" aria-pressed="false">`) {
+		t.Fatal("no language button")
+	}
+}
+
+func TestEnglishSpecOnlyChangesThaiText(t *testing.T) {
+	source := getDocs("../../../docs/openapi.yaml", "/dev/docs/openapi.yaml")
+	english := getDocs("../../../docs/openapi.yaml", "/dev/docs/openapi.yaml?lang=en")
+	if english.Code != http.StatusOK {
+		t.Fatal(english.Code)
+	}
+	before, after := texts(t, source.Body.Bytes()), texts(t, english.Body.Bytes())
+	if len(before) != len(after) {
+		t.Fatal("the structure changed", len(before), len(after))
+	}
+	for i := range before {
+		if thai.MatchString(after[i]) {
+			t.Errorf("add to docs/openapi.en.yaml: %q", after[i])
+		}
+		if !thai.MatchString(before[i]) && before[i] != after[i] {
+			t.Errorf("changed %q to %q", before[i], after[i])
+		}
+	}
+}
+
+func TestTranslationsKeepTechnicalTerms(t *testing.T) {
+	body, err := os.ReadFile("../../../docs/openapi.en.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var english map[string]string
+	if err := yaml.Unmarshal(body, &english); err != nil {
+		t.Fatal(err)
+	}
+	used := map[string]bool{}
+	for _, text := range texts(t, getDocs("../../../docs/openapi.yaml", "/dev/docs/openapi.yaml").Body.Bytes()) {
+		for line := range strings.SplitSeq(text, "\n") {
+			used[line] = true
+		}
+	}
+	for from, to := range english {
+		if !used[from] {
+			t.Errorf("no longer in openapi.yaml: %q", from)
+		}
+		for _, term := range technical.FindAllString(from, -1) {
+			if !strings.Contains(to, term) {
+				t.Errorf("%q lost %q", to, term)
+			}
+		}
+	}
+}
+
+func TestEnglishSpecWithoutTranslations(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "openapi.yaml")
+	if err := os.WriteFile(path, []byte("openapi: 3.1.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if w := getDocs(path, "/dev/docs/openapi.yaml?lang=en"); w.Code != http.StatusNotFound {
+		t.Fatal(w.Code)
 	}
 }
