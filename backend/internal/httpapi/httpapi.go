@@ -73,7 +73,14 @@ func New(cfg Config) http.Handler {
 		r.Post("/{callId}/analysis/stop", a.withCall(a.stopAnalysis))
 		r.Post("/{callId}/interventions", a.withCall(a.startIntervention))
 	})
-	r.With(a.requireUser()).Get("/v1/contacts", a.contacts)
+	r.Route("/v1/contacts", func(r chi.Router) {
+		r.Use(a.requireUser())
+		r.Get("/", a.contacts)
+		r.Post("/", a.createContact)
+		r.Put("/order", a.reorderContacts)
+		r.Patch("/{contactId}", a.withID("contactId", a.updateContact))
+		r.Delete("/{contactId}", a.withID("contactId", a.deleteContact))
+	})
 	r.With(a.requireUser()).Get("/v1/interventions/{interventionId}", a.withID("interventionId", a.intervention))
 	if a.SpecPath != "" {
 		r.Get("/dev/docs", docs)
@@ -178,7 +185,7 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, http.StatusUnauthorized)
 	case errors.Is(err, calls.ErrTooMany):
 		fail(w, r, http.StatusTooManyRequests)
-	case errors.Is(err, errInvalid), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrKeyReused):
+	case errors.Is(err, errInvalid), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrInvalidOrder), errors.Is(err, calls.ErrKeyReused):
 		fail(w, r, http.StatusUnprocessableEntity)
 	default:
 		a.unexpected(w, r, err)

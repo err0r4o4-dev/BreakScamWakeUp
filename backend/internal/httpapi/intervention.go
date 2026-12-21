@@ -1,21 +1,141 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"breakscamwakeup/backend/internal/calls"
 
 	"github.com/google/uuid"
 )
 
-func (a *api) contacts(w http.ResponseWriter, _ *http.Request) {
-	items := []map[string]any{}
-	for i, c := range a.Calls.Contacts() {
-		items = append(items, map[string]any{"id": c.ID, "name": c.Name, "relationship": c.Relationship, "phone": c.Phone,
-			"priority": i + 1, "testedAt": nil})
+var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+
+func validContactText(s string) bool {
+	n := utf8.RuneCountInString(s)
+	return n >= 1 && n <= 80 && strings.TrimSpace(s) != ""
+}
+
+func contactResponse(c calls.Contact, priority int) map[string]any {
+	return map[string]any{
+		"id":           c.ID,
+		"name":         c.Name,
+		"relationship": c.Relationship,
+		"phone":        c.Phone,
+		"priority":     priority,
+		"testedAt":     nil,
 	}
-	write(w, http.StatusOK, items)
+}
+
+func contactListResponse(contacts []calls.Contact) []map[string]any {
+	items := []map[string]any{}
+	for i, c := range contacts {
+		items = append(items, contactResponse(c, i+1))
+	}
+	return items
+}
+
+func (a *api) contacts(w http.ResponseWriter, _ *http.Request) {
+	write(w, http.StatusOK, contactListResponse(a.Calls.Contacts()))
+}
+
+func (a *api) createContact(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name         string `json:"name"`
+		Relationship string `json:"relationship"`
+		Phone        string `json:"phone"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		a.problem(w, r, err)
+		return
+	}
+	if !validContactText(in.Name) || !validContactText(in.Relationship) || !e164.MatchString(in.Phone) {
+		a.problem(w, r, errInvalid)
+		return
+	}
+	c, priority, err := a.Calls.AddContact(in.Name, in.Relationship, in.Phone)
+	if err != nil {
+		a.problem(w, r, err)
+		return
+	}
+	write(w, http.StatusCreated, contactResponse(c, priority))
+}
+
+func (a *api) updateContact(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	var raw struct {
+		Name         json.RawMessage `json:"name"`
+		Relationship json.RawMessage `json:"relationship"`
+		Phone        json.RawMessage `json:"phone"`
+	}
+	if err := decode(w, r, &raw); err != nil {
+		return err
+	}
+	if len(raw.Name) == 0 && len(raw.Relationship) == 0 && len(raw.Phone) == 0 {
+		return errInvalid
+	}
+	parseText := func(data json.RawMessage) (*string, error) {
+		if len(data) == 0 {
+			return nil, nil
+		}
+		var s string
+		if json.Unmarshal(data, &s) != nil || !validContactText(s) {
+			return nil, errInvalid
+		}
+		return &s, nil
+	}
+	name, err := parseText(raw.Name)
+	if err != nil {
+		return err
+	}
+	relationship, err := parseText(raw.Relationship)
+	if err != nil {
+		return err
+	}
+	var phone *string
+	if len(raw.Phone) > 0 {
+		var s string
+		if json.Unmarshal(raw.Phone, &s) != nil || !e164.MatchString(s) {
+			return errInvalid
+		}
+		phone = &s
+	}
+	c, priority, err := a.Calls.UpdateContact(id, name, relationship, phone)
+	if err == nil {
+		write(w, http.StatusOK, contactResponse(c, priority))
+	}
+	return err
+}
+
+func (a *api) deleteContact(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
+	return noContent(w, a.Calls.DeleteContact(id))
+}
+
+func (a *api) reorderContacts(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ContactIDs []*uuid.UUID `json:"contactIds"`
+	}
+	if err := decode(w, r, &in); err != nil || len(in.ContactIDs) == 0 {
+		a.problem(w, r, errInvalid)
+		return
+	}
+	ids := make([]uuid.UUID, 0, len(in.ContactIDs))
+	for _, id := range in.ContactIDs {
+		if id == nil {
+			a.problem(w, r, errInvalid)
+			return
+		}
+		ids = append(ids, *id)
+	}
+	contacts, err := a.Calls.ReorderContacts(ids)
+	if err != nil {
+		a.problem(w, r, err)
+		return
+	}
+	write(w, http.StatusOK, contactListResponse(contacts))
 }
 
 func (a *api) startIntervention(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
