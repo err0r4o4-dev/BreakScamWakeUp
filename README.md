@@ -38,14 +38,13 @@
 
 ## รันในเครื่องด้วย Docker Compose
 
-เปิด Docker Desktop ในโหมด Linux containers และใช้ PowerShell 7 จากโฟลเดอร์หลักของโปรเจกต์ สร้างค่าสำหรับพัฒนาใหม่ใน environment ของหน้าต่างนี้:
+เปิด Docker Desktop ในโหมด Linux containers แล้วคัดลอก `.env.example` เป็น `.env` ที่โฟลเดอร์หลัก (git ignore แล้ว) ใส่ `LIVEKIT_API_KEY` และสุ่ม `LIVEKIT_API_SECRET` กับ `DEV_USER_TOKEN` ให้ยาวอย่างน้อย 32 ตัวอักษร เช่นด้วย `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))` จากนั้นรัน:
 
 ```powershell
-$env:LIVEKIT_API_KEY = 'devkey'
-$env:LIVEKIT_API_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-$env:DEV_USER_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-docker compose up --build -d livekit backend
+docker compose up -d
 ```
+
+Compose อ่าน `.env` ที่โฟลเดอร์หลักเอง และ build image ครั้งแรกให้ ถ้าแก้โค้ด backend ให้ใช้ `docker compose up --build -d`
 
 ตรวจสถานะด้วย `docker compose ps` และ `Invoke-RestMethod http://127.0.0.1:8080/readyz`
 

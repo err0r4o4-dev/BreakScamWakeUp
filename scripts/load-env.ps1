@@ -1,11 +1,18 @@
-# โหลดค่าจากไฟล์ที่อยู่นอก repo เข้า environment ของหน้าต่างนี้เท่านั้น
+# โหลดค่าจากไฟล์เข้า environment ของหน้าต่างนี้เท่านั้น
+# ค่าเริ่มต้นอ่าน .env ที่ root ของ repo (git ignore แล้ว) ถ้าไม่มีจะอ่าน $HOME\.secrets\breakscam.env
 # ต้องรันแบบ dot-source เพื่อให้ค่าติดอยู่ในหน้าต่างเดิม:
 #   . .\scripts\load-env.ps1
 #   . .\scripts\load-env.ps1 -Path D:\keys\breakscam.env
+# scripts\dev-up.ps1 เรียกสคริปต์นี้ให้เอง
 # ไม่พิมพ์ค่าลับ ไม่เขียนค่าลงไฟล์ ไฟล์ต้องเป็นรูปแบบ KEY=value หนึ่งบรรทัดต่อหนึ่งตัวแปร
 param(
-    [string]$Path = (Join-Path $HOME '.secrets\breakscam.env')
+    [string]$Path
 )
+
+if (-not $Path) {
+    $Path = Join-Path (Split-Path -Parent $PSScriptRoot) '.env'
+    if (-not (Test-Path -LiteralPath $Path)) { $Path = Join-Path $HOME '.secrets\breakscam.env' }
+}
 
 function New-DevSecret {
     [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))

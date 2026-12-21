@@ -122,11 +122,11 @@ void main() {
 
     await see(tester, analyzed(Risk.critical));
     expect(find.byIcon(LucideIcons.octagonAlert), findsOneWidget, reason: 'critical screen icon');
-    expect(find.text('หยุดก่อน สายนี้อันตราย'), findsOneWidget, reason: 'critical screen text');
+    expect(find.text('หยุดก่อน สายนี้อาจอันตราย'), findsOneWidget, reason: 'critical screen text');
     await tester.tap(find.text('ฉันปลอดภัย คุยต่อ'));
     await tester.pump();
     expect(find.byIcon(LucideIcons.octagonAlert), findsOneWidget, reason: 'critical card icon');
-    expect(find.text('อันตราย หยุดก่อน'), findsOneWidget, reason: 'critical card text');
+    expect(find.text('อาจอันตราย หยุดก่อน'), findsOneWidget, reason: 'critical card text');
   });
 
   testWidgets('a caller who claims to be family is called back on the saved number', (tester) async {
@@ -163,7 +163,7 @@ void main() {
 
     testWidgets('a critical call takes the whole screen, and the contact comes first', (tester) async {
       await emergency(tester);
-      expect(find.text('หยุดก่อน สายนี้อันตราย'), findsOneWidget);
+      expect(find.text('หยุดก่อน สายนี้อาจอันตราย'), findsOneWidget);
       expect(find.text('อาจมีคนกำลังหลอกคุณ'), findsOneWidget);
       expect(find.text('ออกจากสายและโทรหาลูก'), findsOneWidget);
       expect(find.text('วางสาย'), findsOneWidget);
@@ -238,7 +238,7 @@ void main() {
       dialer.error = Exception('no dialer');
       await tester.tap(find.text('โทรสายด่วน 1441'));
       await tester.pump();
-      expect(find.text('หยุดก่อน สายนี้อันตราย'), findsOneWidget);
+      expect(find.text('หยุดก่อน สายนี้อาจอันตราย'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

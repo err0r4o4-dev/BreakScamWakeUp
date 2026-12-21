@@ -14,3 +14,6 @@ __pycache__/
 # Build และ cache
 build/
 .dart_tool/
+
+# Flutter SDK ที่วางไว้ในโฟลเดอร์โปรเจกต์
+/flutter/

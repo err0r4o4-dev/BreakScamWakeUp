@@ -25,7 +25,7 @@ if ($Down) {
 & (Join-Path $PSScriptRoot 'load-env.ps1')
 
 if ($Worker -and (-not $env:DEEPGRAM_API_KEY -or -not $env:NINEROUTER_API_KEY)) {
-    throw 'ต้องมี DEEPGRAM_API_KEY และ NINEROUTER_API_KEY ใน breakscam.env ก่อนใช้ -Worker'
+    throw 'ต้องมี DEEPGRAM_API_KEY และ NINEROUTER_API_KEY ใน .env ก่อนใช้ -Worker'
 }
 
 docker compose -f $compose up -d

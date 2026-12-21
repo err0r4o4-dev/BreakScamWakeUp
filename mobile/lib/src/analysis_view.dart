@@ -11,7 +11,7 @@ import 'theme.dart';
   Risk.low => (LucideIcons.circleCheck, 'ยังไม่พบความเสี่ยง', colors.safe, colors.safeFill),
   Risk.medium => (LucideIcons.eye, 'ควรระวัง', colors.medium, colors.mediumFill),
   Risk.high => (LucideIcons.triangleAlert, 'อาจเป็นการหลอกลวง', colors.high, colors.highFill),
-  Risk.critical => (LucideIcons.octagonAlert, 'อันตราย หยุดก่อน', colors.critical, colors.criticalFill),
+  Risk.critical => (LucideIcons.octagonAlert, 'อาจอันตราย หยุดก่อน', colors.critical, colors.criticalFill),
 };
 
 const _reasons = {

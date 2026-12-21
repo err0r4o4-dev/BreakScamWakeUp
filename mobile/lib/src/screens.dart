@@ -243,7 +243,7 @@ class EmergencyScreen extends StatelessWidget {
           header: true,
           liveRegion: true,
           child: Text(
-            'หยุดก่อน สายนี้อันตราย',
+            'หยุดก่อน สายนี้อาจอันตราย',
             textAlign: TextAlign.center,
             style: text.headlineLarge!.copyWith(color: colors.critical),
           ),
