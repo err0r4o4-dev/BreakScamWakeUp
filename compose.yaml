@@ -40,6 +40,9 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
       DEV_USER_TOKEN: ${DEV_USER_TOKEN:?set DEV_USER_TOKEN}
       DEV_CONTACT_TOKEN: ${DEV_CONTACT_TOKEN:-}
+      API_SPEC_PATH: /docs/openapi.yaml
+    volumes:
+      - ./docs:/docs:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 5s

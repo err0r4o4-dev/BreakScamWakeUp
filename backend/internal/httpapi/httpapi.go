@@ -40,8 +40,10 @@ type Config struct {
 	ContactToken              string
 	ContactAccess             func(room string) (calls.Access, error)
 	LiveKitKey, LiveKitSecret string
-	Ready                     func(context.Context) error
-	Log                       *slog.Logger
+	// SpecPath is the openapi.yaml shown at /dev/docs. Without it those routes do not exist.
+	SpecPath string
+	Ready    func(context.Context) error
+	Log      *slog.Logger
 }
 
 type requestIDKey struct{}
@@ -70,6 +72,10 @@ func New(cfg Config) http.Handler {
 	})
 	r.With(a.require(a.UserToken)).Get("/v1/contacts", a.contacts)
 	r.With(a.require(a.UserToken)).Get("/v1/interventions/{interventionId}", a.withID("interventionId", a.intervention))
+	if a.SpecPath != "" {
+		r.Get("/dev/docs", docs)
+		r.Get("/dev/docs/openapi.yaml", a.spec)
+	}
 	if a.ContactToken != "" {
 		r.Route("/dev/v1/contact-call", func(r chi.Router) {
 			r.Use(a.require(a.ContactToken))

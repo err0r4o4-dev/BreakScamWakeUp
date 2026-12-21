@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: BreakScamWakeUp API
   version: 0.1.0-draft
-  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น alert-response, feedback), GET /v1/contacts, GET /v1/interventions/{interventionId}, /dev/v1, /internal/v1/calls, webhook ของ LiveKit, /healthz และ /readyz
+  description: ฉบับร่าง backend สำหรับพัฒนารองรับเฉพาะ /v1/calls (ยกเว้น alert-response, feedback), GET /v1/contacts, GET /v1/interventions/{interventionId}, /dev/v1, /internal/v1/calls, webhook ของ LiveKit, /healthz และ /readyz เปิดเอกสารนี้เป็น Swagger UI ได้ที่ /dev/docs ของ backend สำหรับพัฒนา
 servers:
 - url: http://localhost:8080
   description: Local

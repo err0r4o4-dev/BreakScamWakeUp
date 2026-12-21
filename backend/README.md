@@ -31,7 +31,16 @@ go run ./cmd/api
 | `LIVEKIT_URL` | URL ที่ backend ใช้ ค่าเริ่มต้น `http://127.0.0.1:7880` |
 | `LIVEKIT_PUBLIC_URL` | URL ที่แอปใช้ ค่าเริ่มต้น `ws://127.0.0.1:7880` |
 | `HTTP_ADDR` | ค่าเริ่มต้น `127.0.0.1:8080` ถ้าเปิดให้เครื่องอื่นเข้าถึง token และเบอร์จะวิ่งแบบไม่เข้ารหัส |
+| `API_SPEC_PATH` | ไฟล์ OpenAPI ที่แสดงใน `/dev/docs` ค่าเริ่มต้น `../docs/openapi.yaml` (เทียบกับโฟลเดอร์ที่รันคำสั่ง) |
 | `LIVEKIT_BIND`, `LIVEKIT_NODE_IP` | ใช้กับ compose เมื่อทดสอบด้วยโทรศัพท์จริงใน LAN ยังไม่ได้ทดสอบ |
+
+## Swagger UI
+
+เปิด `http://127.0.0.1:8080/dev/docs` ขณะที่ API รันอยู่ หน้านี้อ่าน [docs/openapi.yaml](../docs/openapi.yaml) ใหม่ทุกครั้งที่โหลด แก้ไฟล์แล้ว refresh ได้เลย
+
+- ต้องต่ออินเทอร์เน็ต เพราะโหลด Swagger UI จาก jsDelivr โดยล็อกเวอร์ชันและ hash ไว้
+- กด Authorize แล้วใส่ `DEV_USER_TOKEN` ในช่อง `userAuth` หรือ `DEV_CONTACT_TOKEN` ในช่อง `devContactAuth` หน้าเว็บไม่บันทึก token และส่งไปที่อื่นนอกจาก backend ไม่ได้
+- ปุ่ม Execute ส่งคำขอจริงไปที่ backend endpoint ที่ยังไม่ได้ทำจะตอบ 404
 
 ## ทดสอบ
 

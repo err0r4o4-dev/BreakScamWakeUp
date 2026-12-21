@@ -59,7 +59,8 @@ func run(log *slog.Logger) error {
 		Addr: or("HTTP_ADDR", "127.0.0.1:8080"),
 		Handler: httpapi.New(httpapi.Config{Calls: service, UserID: uuid.New(), UserToken: env["DEV_USER_TOKEN"],
 			ContactToken: contactToken, ContactAccess: lk.ContactAccess,
-			LiveKitKey: env["LIVEKIT_API_KEY"], LiveKitSecret: env["LIVEKIT_API_SECRET"], Ready: lk.Ready, Log: log}),
+			LiveKitKey: env["LIVEKIT_API_KEY"], LiveKitSecret: env["LIVEKIT_API_SECRET"], Ready: lk.Ready, Log: log,
+			SpecPath: or("API_SPEC_PATH", "../docs/openapi.yaml")}),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: time.Minute,
 	}
 
