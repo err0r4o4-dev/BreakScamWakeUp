@@ -471,3 +471,24 @@ func TestFailedCloseDuringHelpIsRetried(t *testing.T) {
 	}
 	wantStatus(t, s, user, id, Active)
 }
+
+func TestHelpWithoutDialerReturnsConflictAndKeepsCallAlive(t *testing.T) {
+	s, rooms, _, user, id := setup(t)
+	s.background = func(f func()) { f() }
+	if _, err := s.Answer(user, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddContact("ลูก", "ลูกสาว", "+66810000001"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartIntervention(ctx, user, id, helpKey, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("StartIntervention without dialer = %v, want ErrConflict", err)
+	}
+	if len(rooms.removed) != 0 {
+		t.Fatalf("removed user from call without dialer: %v", rooms.removed)
+	}
+	wantStatus(t, s, user, id, Active)
+	if a, err := s.Answer(user, id); err != nil || a.Token == "" {
+		t.Fatalf("call did not remain active: access=%+v, err=%v", a, err)
+	}
+}
