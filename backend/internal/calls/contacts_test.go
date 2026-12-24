@@ -30,8 +30,8 @@ func TestContactsCRUDAndOrder(t *testing.T) {
 	}
 
 	// Duplicate phone refused on add.
-	if _, _, err := s.AddContact("ซ้ำ", "เพื่อน", "+66810000001"); !errors.Is(err, ErrConflict) {
-		t.Fatalf("duplicate add err = %v, want ErrConflict", err)
+	if _, _, err := s.AddContact("ซ้ำ", "เพื่อน", "+66810000001"); !errors.Is(err, ErrDuplicatePhone) {
+		t.Fatalf("duplicate add err = %v, want ErrDuplicatePhone", err)
 	}
 
 	// Update name and keep own phone number.
@@ -43,8 +43,8 @@ func TestContactsCRUDAndOrder(t *testing.T) {
 
 	// Update to another contact's phone refused.
 	dupPhone := "+66810000002"
-	if _, _, err := s.UpdateContact(c1.ID, nil, nil, &dupPhone); !errors.Is(err, ErrConflict) {
-		t.Fatalf("duplicate update err = %v, want ErrConflict", err)
+	if _, _, err := s.UpdateContact(c1.ID, nil, nil, &dupPhone); !errors.Is(err, ErrDuplicatePhone) {
+		t.Fatalf("duplicate update err = %v, want ErrDuplicatePhone", err)
 	}
 
 	// Unknown ID returns ErrNotFound.

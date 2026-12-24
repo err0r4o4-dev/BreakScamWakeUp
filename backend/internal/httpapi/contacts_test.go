@@ -76,8 +76,10 @@ func TestContactsAPI(t *testing.T) {
 	}
 
 	// Duplicate phone on POST -> 409.
-	if code, _ := send(h, "POST", "/v1/contacts", userToken, "", `{"name":"ซ้ำ","relationship":"เพื่อน","phone":"+66810000001"}`); code != 409 {
+	if code, body := send(h, "POST", "/v1/contacts", userToken, "", `{"name":"ซ้ำ","relationship":"เพื่อน","phone":"+66810000001"}`); code != 409 {
 		t.Fatalf("duplicate POST = %d, want 409", code)
+	} else if errBody := body.(map[string]any); errBody["code"] != "conflict" || errBody["message"] != "มีเบอร์นี้ในรายชื่อแล้ว" {
+		t.Fatalf("duplicate POST body = %v, want conflict / มีเบอร์นี้ในรายชื่อแล้ว", errBody)
 	}
 
 	// Invalid PATCH payloads -> 422.
@@ -97,8 +99,10 @@ func TestContactsAPI(t *testing.T) {
 	}
 
 	// Duplicate phone on PATCH -> 409.
-	if code, _ := send(h, "PATCH", "/v1/contacts/"+c1ID, userToken, "", `{"phone":"+66810000002"}`); code != 409 {
+	if code, body := send(h, "PATCH", "/v1/contacts/"+c1ID, userToken, "", `{"phone":"+66810000002"}`); code != 409 {
 		t.Fatalf("duplicate PATCH = %d, want 409", code)
+	} else if errBody := body.(map[string]any); errBody["code"] != "conflict" || errBody["message"] != "มีเบอร์นี้ในรายชื่อแล้ว" {
+		t.Fatalf("duplicate PATCH body = %v, want conflict / มีเบอร์นี้ในรายชื่อแล้ว", errBody)
 	}
 
 	// Valid PATCH -> 200.
