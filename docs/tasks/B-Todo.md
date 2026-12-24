@@ -10,7 +10,7 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 ## ก่อนเริ่ม
 
-- [ ] อ่าน [AGENTS.md](../../AGENTS.md), [backend/README.md](../../backend/README.md), [docs/ARCHITECTURE.md](../ARCHITECTURE.md) และ [docs/SECURITY.md](../SECURITY.md)
+- [x] อ่าน [AGENTS.md](../../AGENTS.md), [backend/README.md](../../backend/README.md), [docs/ARCHITECTURE.md](../ARCHITECTURE.md) และ [docs/SECURITY.md](../SECURITY.md)
 - [ ] แยก branch จาก `develop` ล่าสุด และส่ง pull request แยกกันตามลำดับนี้:
 
 | ลำดับ | งาน | Branch |
@@ -25,10 +25,10 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 เมื่อไม่ตั้ง `DEV_CONTACT_TOKEN` ระบบไม่มี `dialer` ถ้าเพิ่มคนผ่าน `POST /v1/contacts` แล้วขอความช่วยเหลือระหว่างสาย backend จะล่มทั้งตัวด้วย nil pointer ที่ `dialNext` ใน `backend/internal/calls/intervention.go`
 
-- [ ] เขียนเทสต์ที่ล้มก่อน: ไม่เรียก `SetContacts`, รับสาย, `AddContact`, แล้ว `StartIntervention`
-- [ ] ถ้าไม่มี `dialer` ให้ `StartIntervention` คืน `ErrConflict` (`409`) ก่อนแยกผู้ใช้ออกจากสาย และสายเดิมต้องคุยต่อได้
-- [ ] แก้ comment ที่ไม่ตรงแล้วใน `backend/cmd/api/main.go` ("there is no contact list")
-- [ ] เขียนใน `backend/README.md` ว่าถ้าไม่ตั้ง `DEV_CONTACT_TOKEN` จะจัดการรายชื่อได้ แต่ขอความช่วยเหลือไม่ได้
+- [x] เขียนเทสต์ที่ล้มก่อน: ไม่เรียก `SetContacts`, รับสาย, `AddContact`, แล้ว `StartIntervention`
+- [x] ถ้าไม่มี `dialer` ให้ `StartIntervention` คืน `ErrConflict` (`409`) ก่อนแยกผู้ใช้ออกจากสาย และสายเดิมต้องคุยต่อได้
+- [x] แก้ comment ที่ไม่ตรงแล้วใน `backend/cmd/api/main.go` ("there is no contact list")
+- [x] เขียนใน `backend/README.md` ว่าถ้าไม่ตั้ง `DEV_CONTACT_TOKEN` จะจัดการรายชื่อได้ แต่ขอความช่วยเหลือไม่ได้
 
 ### B7 แก้ข้อความเมื่อเบอร์ซ้ำ
 

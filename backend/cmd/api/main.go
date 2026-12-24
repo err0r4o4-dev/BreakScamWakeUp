@@ -54,7 +54,7 @@ func run(log *slog.Logger) error {
 	lk := rooms.New(or("LIVEKIT_URL", "http://127.0.0.1:7880"), or("LIVEKIT_PUBLIC_URL", "ws://127.0.0.1:7880"),
 		env["LIVEKIT_API_KEY"], env["LIVEKIT_API_SECRET"])
 	service := calls.NewService(lk, time.Now)
-	if contactToken != "" { // simulated people: there is no contact list and no real dialing yet
+	if contactToken != "" { // simulated people: no real dialing yet
 		service.SetContacts(lk, []calls.Contact{
 			{ID: uuid.Must(uuid.NewV7()), Name: "ลูก (จำลอง)", Relationship: "ลูก", Phone: "+66000000001"},
 			{ID: uuid.Must(uuid.NewV7()), Name: "พี่ (จำลอง)", Relationship: "พี่", Phone: "+66000000002"},

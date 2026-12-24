@@ -223,7 +223,7 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 	}
 	queue, err := s.queue(contact)
 	switch {
-	case c.Status != Active || c.help() != nil && !c.help().over() || len(s.contacts) == 0:
+	case s.dialer == nil || c.Status != Active || c.help() != nil && !c.help().over() || len(s.contacts) == 0:
 		err = ErrConflict
 	case err == nil && len(c.helps) >= maxInterventions:
 		err = ErrTooMany
