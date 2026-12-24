@@ -53,6 +53,15 @@ go run ./cmd/api
 
 token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (ไม่เกิน `24h`) นำไปใส่ช่อง `JWT` ใน `/dev/docs` หรือ header `Authorization: Bearer <token>` ใช้กับ route ของผู้ใช้เท่านั้น ไม่ใช้กับ `/dev/v1/contact-call` เปลี่ยน `JWT_SECRET` แล้ว restart เพื่อยกเลิกทุก token
 
+### เข้าระบบจำลอง (`/v1/auth/*`)
+
+ใช้ทดสอบ flow OTP และ refresh/logout ในเครื่องเท่านั้น (เก็บในหน่วยความจำ มีผู้ใช้จำลองคนเดียว และไม่ส่ง SMS จริง) เปิดใช้งานเมื่อตั้ง `JWT_SECRET`, `DEV_LOGIN_PHONE` (รูปแบบ E.164 เช่น `+66812345678`) และ `DEV_OTP_CODE` (ตัวเลข 6 หลัก) ถ้าไม่ตั้ง endpoint กลุ่มนี้จะตอบ `404`
+
+- `POST /v1/auth/otp` ตอบ `202` เหมือนกันทุกเบอร์ รหัสอายุ 5 นาที
+- `POST /v1/auth/otp/verify` ใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง (เบอร์อื่นเข้าระบบไม่ได้ ตอบ `422`)
+- `POST /v1/auth/refresh` ออก access token (15 นาที) และ refresh token ใหม่ (30 วัน เก็บเฉพาะ SHA-256 hash) ถ้าใช้ refresh token เก่าซ้ำจะตอบ `401` และยกเลิก session ทั้งชุด
+- `POST /v1/auth/logout` ตอบ `204` และยกเลิกทั้ง access token และ refresh token ของ session นั้นทันที
+
 ## ทดสอบ
 
 ```powershell

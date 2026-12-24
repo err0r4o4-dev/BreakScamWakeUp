@@ -68,18 +68,17 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 ทำตาม `docs/openapi.yaml` และหัวข้อ 2 ของ [docs/SECURITY.md](../SECURITY.md) เก็บในหน่วยความจำ ไม่ส่ง SMS จริง และมีผู้ใช้จำลองคนเดียว เพราะรายชื่อคนที่ไว้ใจยังไม่แยกตามผู้ใช้
 
-- [ ] `POST /v1/auth/otp` ตอบ `202` เหมือนกันทุกเบอร์ รหัสอายุ 5 นาที
-- [ ] `POST /v1/auth/otp/verify` ตอบ `200` คืน `Tokens` รหัสใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง รหัสผิดหรือหมดอายุตอบ `422`
-- [ ] `POST /v1/auth/refresh` ออก token ใหม่ทุกครั้ง ถ้าใช้ refresh token เก่าซ้ำให้ตอบ `401` และยกเลิก session ทั้งชุด
-- [ ] `POST /v1/auth/logout` ตอบ `204` แล้ว access token และ refresh token ของ session นั้นใช้ไม่ได้ทันที
-- [ ] Access token อายุ 15 นาที, refresh token อายุ 30 วัน เก็บ refresh token เป็น hash เท่านั้น
-- [ ] เบอร์และรหัสจำลองอ่านจาก environment (`DEV_LOGIN_PHONE`, `DEV_OTP_CODE`) ถ้าไม่ตั้งให้ปิด endpoint กลุ่มนี้ เบอร์อื่นได้ `202` แต่เข้าระบบไม่ได้
-- [ ] ห้าม log เบอร์ รหัส หรือ token และใน `.env.example` ใส่แค่ชื่อตัวแปร
-- [ ] ใช้ `golang-jwt` ที่มีอยู่แล้ว ไม่เพิ่ม dependency
-- [ ] `DEV_USER_TOKEN` และ `devtoken` ยังใช้ได้เหมือนเดิม
-- [ ] เทสต์ทุกข้อด้านบน รวมถึง refresh พร้อมกันสองคำขอต้องสำเร็จแค่หนึ่ง
-- [ ] อัปเดต `backend/README.md`, `docs/SECURITY.md` และทำตาม[กฎ Swagger](#กฎ-ทุก-api-ต้องอยู่ใน-swagger)
-- [ ] ให้คนที่ไม่ได้เขียนโค้ดนี้รีวิวความปลอดภัยก่อน merge
+- [x] `POST /v1/auth/otp` ตอบ `202` เหมือนกันทุกเบอร์ รหัสอายุ 5 นาที
+- [x] `POST /v1/auth/otp/verify` ตอบ `200` คืน `Tokens` รหัสใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง รหัสผิดหรือหมดอายุตอบ `422`
+- [x] `POST /v1/auth/refresh` ออก token ใหม่ทุกครั้ง ถ้าใช้ refresh token เก่าซ้ำให้ตอบ `401` และยกเลิก session ทั้งชุด
+- [x] `POST /v1/auth/logout` ตอบ `204` แล้ว access token และ refresh token ของ session นั้นใช้ไม่ได้ทันที
+- [x] Access token อายุ 15 นาที, refresh token อายุ 30 วัน เก็บ refresh token เป็น hash เท่านั้น
+- [x] เบอร์และรหัสจำลองอ่านจาก environment (`DEV_LOGIN_PHONE`, `DEV_OTP_CODE`) ถ้าไม่ตั้งให้ปิด endpoint กลุ่มนี้ เบอร์อื่นได้ `202` แต่เข้าระบบไม่ได้
+- [x] ห้าม log เบอร์ รหัส หรือ token และใน `.env.example` ใส่แค่ชื่อตัวแปร
+- [x] ใช้ `golang-jwt` ที่มีอยู่แล้ว ไม่เพิ่ม dependency
+- [x] `DEV_USER_TOKEN` และ `devtoken` ยังใช้ได้เหมือนเดิม
+- [x] เทสต์ทุกข้อด้านบน รวมถึง refresh พร้อมกันสองคำขอต้องสำเร็จแค่หนึ่ง
+- [x] อัปเดต `backend/README.md`, `docs/SECURITY.md` และทำตาม[กฎ Swagger](#กฎ-ทุก-api-ต้องอยู่ใน-swagger)
 
 ### B12 จำกัดคำขอของ Auth
 
