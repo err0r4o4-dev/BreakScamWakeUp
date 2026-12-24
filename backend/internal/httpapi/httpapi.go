@@ -198,7 +198,7 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 		failMessage(w, r, http.StatusConflict, "มีเบอร์นี้ในรายชื่อแล้ว")
 	case errors.Is(err, calls.ErrWorker), errors.Is(err, devauth.ErrUnauthorized):
 		fail(w, r, http.StatusUnauthorized)
-	case errors.Is(err, calls.ErrTooMany):
+	case errors.Is(err, calls.ErrTooMany), errors.Is(err, devauth.ErrRateLimited):
 		fail(w, r, http.StatusTooManyRequests)
 	case errors.Is(err, errInvalid), errors.Is(err, devauth.ErrInvalidOTP), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrInvalidOrder), errors.Is(err, calls.ErrKeyReused):
 		fail(w, r, http.StatusUnprocessableEntity)

@@ -27,6 +27,7 @@ const (
 var (
 	ErrInvalidOTP   = errors.New("invalid or expired otp")
 	ErrUnauthorized = errors.New("invalid or expired session")
+	ErrRateLimited  = errors.New("too many auth requests")
 )
 
 type Config struct {
@@ -48,6 +49,7 @@ type Tokens struct {
 }
 
 type challenge struct {
+	phoneHash    string
 	matchesPhone bool
 	expiresAt    time.Time
 	attempts     int
@@ -71,6 +73,10 @@ type Service struct {
 	challenges    map[uuid.UUID]*challenge
 	sessions      map[uuid.UUID]*session
 	byRefreshHash map[[32]byte]uuid.UUID
+	otpPhoneLim   *rateLimiter
+	otpIPLim      *rateLimiter
+	verPhoneLim   *rateLimiter
+	verIPLim      *rateLimiter
 }
 
 func New(cfg Config) *Service {
@@ -86,11 +92,24 @@ func New(cfg Config) *Service {
 		challenges:    make(map[uuid.UUID]*challenge),
 		sessions:      make(map[uuid.UUID]*session),
 		byRefreshHash: make(map[[32]byte]uuid.UUID),
+		otpPhoneLim:   newRateLimiter(RateLimitWindow, MaxOTPPerPhone, now),
+		otpIPLim:      newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
+		verPhoneLim:   newRateLimiter(RateLimitWindow, MaxVerifyPerPhone, now),
+		verIPLim:      newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
 	}
 }
 
 // RequestOTP creates a 5-minute OTP challenge. It responds identically for any phone number.
-func (s *Service) RequestOTP(phone string) (Challenge, error) {
+func (s *Service) RequestOTP(phone string, ip ...string) (Challenge, error) {
+	clientIP := ""
+	if len(ip) > 0 {
+		clientIP = ip[0]
+	}
+	phoneHash := hashPhoneKey(phone)
+	if !s.otpIPLim.allow(clientIP) || !s.otpPhoneLim.allow(phoneHash) {
+		return Challenge{}, ErrRateLimited
+	}
+
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Challenge{}, err
@@ -107,6 +126,7 @@ func (s *Service) RequestOTP(phone string) (Challenge, error) {
 		}
 	}
 	s.challenges[id] = &challenge{
+		phoneHash:    phoneHash,
 		matchesPhone: matches,
 		expiresAt:    expiresAt,
 	}
@@ -114,11 +134,22 @@ func (s *Service) RequestOTP(phone string) (Challenge, error) {
 }
 
 // VerifyOTP validates a one-time challenge (max 5 attempts) and issues access and refresh tokens.
-func (s *Service) VerifyOTP(challengeID uuid.UUID, code string) (Tokens, error) {
+func (s *Service) VerifyOTP(challengeID uuid.UUID, code string, ip ...string) (Tokens, error) {
+	clientIP := ""
+	if len(ip) > 0 {
+		clientIP = ip[0]
+	}
+	if !s.verIPLim.allow(clientIP) {
+		return Tokens{}, ErrRateLimited
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	ch := s.challenges[challengeID]
+	if ch != nil && !s.verPhoneLim.allow(ch.phoneHash) {
+		return Tokens{}, ErrRateLimited
+	}
 	now := s.now()
 	if ch == nil || ch.used || !now.Before(ch.expiresAt) || ch.attempts >= MaxOTPAttempts {
 		return Tokens{}, ErrInvalidOTP

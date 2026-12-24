@@ -44,16 +44,17 @@ func TestOTPExpiryOneTimeAndAttempts(t *testing.T) {
 	}
 
 	// Max 5 wrong attempts locks out the challenge even with the right code on the 6th try.
-	locked, err := s.RequestOTP("+66812345678")
+	s2, _ := newTestService(t)
+	locked, err := s2.RequestOTP("+66812345678")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range MaxOTPAttempts {
-		if _, err := s.VerifyOTP(locked.ID, "000000"); !errors.Is(err, ErrInvalidOTP) {
+		if _, err := s2.VerifyOTP(locked.ID, "000000"); !errors.Is(err, ErrInvalidOTP) {
 			t.Fatalf("wrong attempt %d = %v, want ErrInvalidOTP", i+1, err)
 		}
 	}
-	if _, err := s.VerifyOTP(locked.ID, "123456"); !errors.Is(err, ErrInvalidOTP) {
+	if _, err := s2.VerifyOTP(locked.ID, "123456"); !errors.Is(err, ErrInvalidOTP) {
 		t.Fatalf("verify after 5 failures = %v, want ErrInvalidOTP", err)
 	}
 

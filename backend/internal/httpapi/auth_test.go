@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -197,5 +199,73 @@ func TestAuthEndpoints(t *testing.T) {
 		if strings.Contains(logs.String(), secretVal) {
 			t.Fatalf("secret leaked into logs: %q", secretVal)
 		}
+	}
+}
+
+func TestAuthRateLimitHTTP(t *testing.T) {
+	secret := strings.Repeat("a", 32)
+	phone, otp := "+66812345678", "654321"
+	now := time.Unix(1700000000, 0).UTC()
+	authSvc := auth.New(auth.Config{Phone: phone, OTPCode: otp, JWTSecret: secret, Now: func() time.Time { return now }})
+	h := New(Config{
+		Calls:     calls.NewService(noRooms{}, time.Now),
+		UserToken: userToken,
+		JWTSecret: secret,
+		Auth:      authSvc,
+		Log:       slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	})
+
+	postFrom := func(path, remoteAddr, xff, body string) int {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = remoteAddr
+		if xff != "" {
+			req.Header.Set("X-Forwarded-For", xff)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	// Phone rate limit: 3 allowed, 4th -> 429 (same for configured and unknown phone).
+	for _, p := range []string{phone, "+66899999999"} {
+		for i := range auth.MaxOTPPerPhone {
+			if code := postFrom("/v1/auth/otp", fmt.Sprintf("10.0.0.%d:1234", i+1), "", `{"phone":"`+p+`"}`); code != 202 {
+				t.Fatalf("phone %s req %d = %d, want 202", p, i+1, code)
+			}
+		}
+		if code := postFrom("/v1/auth/otp", "10.0.0.99:1234", "", `{"phone":"`+p+`"}`); code != 429 {
+			t.Fatalf("phone %s req 4 = %d, want 429", p, code)
+		}
+	}
+
+	// IP rate limit: X-Forwarded-For must be ignored; 11th from same RemoteAddr -> 429.
+	for i := range auth.MaxAuthPerIP {
+		p := fmt.Sprintf("+668200000%02d", i)
+		xff := fmt.Sprintf("203.0.113.%d", i+1)
+		if code := postFrom("/v1/auth/otp", "198.51.100.1:4000", xff, `{"phone":"`+p+`"}`); code != 202 {
+			t.Fatalf("ip req %d = %d, want 202", i+1, code)
+		}
+	}
+	if code := postFrom("/v1/auth/otp", "198.51.100.1:4001", "203.0.113.250", `{"phone":"+66829999999"}`); code != 429 {
+		t.Fatalf("11th otp from same IP with different XFF = %d, want 429", code)
+	}
+
+	// Verify IP rate limit: 11th from same RemoteAddr -> 429.
+	for i := range auth.MaxAuthPerIP {
+		xff := fmt.Sprintf("203.0.113.%d", i+1)
+		body := `{"challengeId":"01950000-0000-7000-8000-000000000000","code":"000000"}`
+		if code := postFrom("/v1/auth/otp/verify", "198.51.100.2:5000", xff, body); code != 422 {
+			t.Fatalf("verify ip req %d = %d, want 422", i+1, code)
+		}
+	}
+	if code := postFrom("/v1/auth/otp/verify", "198.51.100.2:5001", "203.0.113.251", `{"challengeId":"01950000-0000-7000-8000-000000000000","code":"000000"}`); code != 429 {
+		t.Fatalf("11th verify from same IP with different XFF = %d, want 429", code)
+	}
+
+	// After 15 minutes, limits reset.
+	now = now.Add(auth.RateLimitWindow)
+	if code := postFrom("/v1/auth/otp", "198.51.100.1:4002", "", `{"phone":"`+phone+`"}`); code != 202 {
+		t.Fatalf("after window = %d, want 202", code)
 	}
 }

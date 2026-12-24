@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -22,7 +23,7 @@ func (a *api) requestOTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, r, errInvalid)
 		return
 	}
-	ch, err := a.Auth.RequestOTP(in.Phone)
+	ch, err := a.Auth.RequestOTP(in.Phone, clientIP(r))
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -46,7 +47,7 @@ func (a *api) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, r, errInvalid)
 		return
 	}
-	tokens, err := a.Auth.VerifyOTP(in.ChallengeID, in.Code)
+	tokens, err := a.Auth.VerifyOTP(in.ChallengeID, in.Code, clientIP(r))
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -87,4 +88,13 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 		a.Auth.Logout(token)
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// clientIP returns the peer IP from the TCP connection, never trusting X-Forwarded-For.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
