@@ -141,6 +141,28 @@ class MonitorTest(unittest.IsolatedAsyncioTestCase):
         self.backend.error = Unreachable("x")
         await asyncio.wait_for(self.running, 1)
 
+    async def test_429_respects_retry_after_and_keeps_call_alive(self):
+        sleeps = []
+        orig_sleep = asyncio.sleep
+
+        async def fake_sleep(delay):
+            sleeps.append(delay)
+            await orig_sleep(0)
+
+        with unittest.mock.patch("worker.monitor.asyncio.sleep", side_effect=fake_sleep):
+            self.analyzer.answers = [
+                AnalyzerDown("HTTP 429", retry_after=0.05),
+                AnalyzerDown("HTTP 429", retry_after=None),
+                "low",
+            ]
+            self.monitor.speech("caller", "a")
+            await self.until(lambda: self.backend.results)
+            self.assertIn(False, self.backend.statuses)
+            self.assertEqual(self.backend.results, [(1, "low")])
+            self.assertFalse(self.running.done())
+            self.assertIn(0.05, sleeps)
+            self.assertIn(FAST.model_retry, sleeps)
+
 
 if __name__ == "__main__":
     unittest.main()

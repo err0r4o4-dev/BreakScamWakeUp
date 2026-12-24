@@ -33,6 +33,16 @@ uv run python -m worker.main
 uv run python -m unittest discover -s tests -t .
 ```
 
+เช็กโควตาหรือยอดเหลือของ Deepgram และ 9router (อ่านจาก environment ไม่ส่งเสียงหรือเรียกโมเดล ค่าที่ไม่ทราบจะแสดง "ไม่ทราบ"):
+
+```powershell
+uv run python -m worker.quota
+```
+
+อ้างอิงเอกสารทางการ:
+- Deepgram Project & Balances API: <https://developers.deepgram.com/reference/manage/projects/list> และ <https://developers.deepgram.com/reference/manage/billing/list-balances> (คืนยอดเงินคงเหลือ แต่ไม่คืน rate limit หรือเวลารีเซ็ต)
+- 9router (OpenAI-compatible local proxy): <https://github.com/decolua/9router> (ตรวจสอบผ่าน `GET /v1/models` และ header หากมี หรือดูที่หน้า dashboard `http://localhost:20128`)
+
 เทสต์ครบวงจรใช้ LiveKit จริง, API จริง และผู้ให้บริการจำลอง ต้องเปิด LiveKit ไว้ ใช้ค่าลับชุดเดียวกัน และปิด `cmd/api` ก่อน ใช้เวลาราว 1 นาที:
 
 ```powershell

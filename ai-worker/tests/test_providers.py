@@ -88,6 +88,17 @@ class GatewayTest(ServerTest):
         with self.assertRaises(AnalyzerDown):
             await self.gateway().analyze(TURNS)
 
+    async def test_gateway_429_parses_retry_after(self):
+        self.respond = lambda _: web.Response(status=429, headers={"Retry-After": "12"})
+        with self.assertRaises(AnalyzerDown) as ctx:
+            await self.gateway().analyze(TURNS)
+        self.assertEqual(ctx.exception.retry_after, 12.0)
+
+        self.respond = lambda _: web.Response(status=429)
+        with self.assertRaises(AnalyzerDown) as ctx_none:
+            await self.gateway().analyze(TURNS)
+        self.assertIsNone(ctx_none.exception.retry_after)
+
     async def test_refuses_a_gateway_elsewhere(self):
         with mock.patch.dict("os.environ", {"NINEROUTER_BASE_URL": "https://example.com/v1", "NINEROUTER_API_KEY": "key"}):
             with self.assertRaises(ValueError):

@@ -108,8 +108,10 @@ class Monitor:
             except AnalyzerDown as error:
                 log.warning("model unavailable: %s", error)
                 self._set_model_down(True)
-                await asyncio.sleep(retry)
-                retry = min(retry * 2, self._timing.model_retry_max)
+                wait = error.retry_after if error.retry_after is not None else retry
+                await asyncio.sleep(max(0.0, wait))
+                if error.retry_after is None:
+                    retry = min(retry * 2, self._timing.model_retry_max)
                 self._new_speech.set()
                 continue
             retry = self._timing.model_retry

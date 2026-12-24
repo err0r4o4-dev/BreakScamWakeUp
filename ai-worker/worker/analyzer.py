@@ -1,11 +1,13 @@
 """Asks the model how risky a conversation is. Never logs what was said."""
 import asyncio
+import email.utils
 import json
 import os
 import pathlib
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Protocol
 
 import aiohttp
@@ -24,6 +26,32 @@ TACTICS = frozenset({"impersonate_authority", "impersonate_relative", "fear", "u
 
 class AnalyzerDown(Exception):
     """The provider cannot serve requests now."""
+
+    def __init__(self, message: str = "", retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def parse_retry_after(value: str | None, now: datetime | None = None) -> float | None:
+    """Parse an HTTP Retry-After header (seconds or HTTP-date) into non-negative seconds."""
+    if not value:
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+        return max(0.0, seconds) if seconds == seconds else None
+    except ValueError:
+        pass
+    try:
+        target = email.utils.parsedate_to_datetime(text)
+    except (TypeError, ValueError):
+        return None
+    if target.tzinfo is None:
+        target = target.replace(tzinfo=timezone.utc)
+    ref = now or datetime.now(timezone.utc)
+    return max(0.0, (target - ref).total_seconds())
 
 
 @dataclass(frozen=True)
@@ -79,7 +107,8 @@ class Gateway:
             async with self._http.post(self._url, json=body, headers={"Authorization": f"Bearer {self._key}"},
                                        allow_redirects=False, timeout=aiohttp.ClientTimeout(total=TIMEOUT)) as response:
                 if response.status != 200:
-                    raise AnalyzerDown(f"HTTP {response.status}")
+                    retry_after = parse_retry_after(response.headers.get("Retry-After")) if response.status == 429 else None
+                    raise AnalyzerDown(f"HTTP {response.status}", retry_after=retry_after)
                 reply = json.loads(await response.read())
                 output = parse(reply["choices"][0]["message"]["content"])
         except asyncio.TimeoutError:
