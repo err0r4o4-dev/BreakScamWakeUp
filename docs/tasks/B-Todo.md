@@ -57,12 +57,12 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 เปิด `http://127.0.0.1:8080/dev/docs` ใส่ `DEV_USER_TOKEN` ในช่อง `JWT` แล้วกด Test Request และ Send ผลต้องตรงกับ spec
 
-- [ ] `GET /v1/contacts` ได้ `200`
-- [ ] `POST /v1/contacts` ได้ `201`, เบอร์ซ้ำได้ `409`, ข้อมูลผิดได้ `422`
-- [ ] `PATCH /v1/contacts/{contactId}` ได้ `200`, id ที่ไม่มีได้ `404`
-- [ ] `PUT /v1/contacts/order` ได้ `200`, id ไม่ครบได้ `422`
-- [ ] `DELETE /v1/contacts/{contactId}` ได้ `204`
-- [ ] `GET /v1/protection` ได้ `200` และ `status` เป็น `setup_incomplete`
+- [x] `GET /v1/contacts` ได้ `200`
+- [x] `POST /v1/contacts` ได้ `201`, เบอร์ซ้ำได้ `409`, ข้อมูลผิดได้ `422`
+- [x] `PATCH /v1/contacts/{contactId}` ได้ `200`, id ที่ไม่มีได้ `404`
+- [x] `PUT /v1/contacts/order` ได้ `200`, id ไม่ครบได้ `422`
+- [x] `DELETE /v1/contacts/{contactId}` ได้ `204`
+- [x] `GET /v1/protection` ได้ `200` และ `status` เป็น `setup_incomplete`
 
 ### B11 API Authentication (สำหรับพัฒนาเท่านั้น)
 
