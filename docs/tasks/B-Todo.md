@@ -50,8 +50,8 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 `gofmt -l .` แสดงทุกไฟล์เมื่อ Git แปลงไฟล์เป็น CRLF ทั้งที่โค้ดใน Git ถูกต้องแล้ว
 
-- [ ] เพิ่ม `.gitattributes` ที่โฟลเดอร์หลัก มีบรรทัด `*.go text eol=lf`
-- [ ] รัน `gofmt -w .` ใน `backend/` หนึ่งครั้ง แล้ว `gofmt -l .` ต้องไม่มีผลลัพธ์ และ `git diff` ต้องมีเฉพาะไฟล์ที่ตั้งใจแก้
+- [x] เพิ่ม `.gitattributes` ที่โฟลเดอร์หลัก มีบรรทัด `*.go text eol=lf`
+- [x] รัน `gofmt -w .` ใน `backend/` หนึ่งครั้ง แล้ว `gofmt -l .` ต้องไม่มีผลลัพธ์ และ `git diff` ต้องมีเฉพาะไฟล์ที่ตั้งใจแก้
 
 ### B10 ลองใน Swagger
 
