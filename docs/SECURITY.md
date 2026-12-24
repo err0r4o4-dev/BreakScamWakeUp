@@ -19,6 +19,7 @@
 - Access token อายุ 15 นาที และ refresh token อายุ 30 วันที่เปลี่ยนใหม่ทุกครั้ง
 - ใช้ refresh token เก่าซ้ำ ให้ยกเลิก session ทั้งชุด
 - ระหว่างพัฒนามี JWT สำหรับทดสอบเมื่อตั้ง `JWT_SECRET` (`APP_ENV=development` เท่านั้น) ไม่มี refresh token และยกเลิกรายตัวไม่ได้ ไม่ใช่ระบบ login และห้ามใช้กับผู้ใช้จริง
+- หากตั้ง `DEV_LOGIN_PHONE`, `DEV_OTP_CODE` และ `JWT_SECRET` ในระหว่างพัฒนา (`/v1/auth/*`) จะเปิดระบบจำลองในหน่วยความจำสำหรับผู้ใช้เดียว (ไม่ส่ง SMS จริง เก็บ refresh token เป็น SHA-256 hash เท่านั้น) ใช้ทดสอบในเครื่องเท่านั้น
 - เก็บ token ใน Keychain หรือ Keystore
 - LiveKit token มีอายุสั้นและใช้ได้กับห้องเดียว
 

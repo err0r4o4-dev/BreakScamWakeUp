@@ -6,6 +6,7 @@
 "API ของแอปที่วิเคราะห์สายโทรศัพท์ระหว่างคุย เตือนเมื่ออาจเป็นการหลอกลวง และช่วยติดต่อคนที่ไว้ใจ": "API for an app that analyzes phone calls as they happen, warns about possible scams, and helps reach a trusted contact."
 "เอกสารนี้เป็น**ฉบับร่าง** บาง endpoint ยังไม่ได้ทำและจะตอบ `404`": "This document is a **draft**. Some endpoints are not implemented yet and return `404`."
 "## ใช้งานได้แล้วใน backend สำหรับพัฒนา": "## Available in the development backend"
+"- **Auth**: `/v1/auth/otp`, `/v1/auth/otp/verify`, `/v1/auth/refresh` และ `/v1/auth/logout` เมื่อตั้ง `DEV_LOGIN_PHONE`, `DEV_OTP_CODE` และ `JWT_SECRET`": "- **Auth**: `/v1/auth/otp`, `/v1/auth/otp/verify`, `/v1/auth/refresh` and `/v1/auth/logout` when `DEV_LOGIN_PHONE`, `DEV_OTP_CODE`, and `JWT_SECRET` are set"
 "- **Calls**: ทุกรายการใน `/v1/calls` ยกเว้น `alert-response` และ `feedback`": "- **Calls**: everything in `/v1/calls` except `alert-response` and `feedback`"
 "- **Contacts**: `GET /v1/contacts`, `POST /v1/contacts`, `PATCH /v1/contacts/{contactId}`, `DELETE /v1/contacts/{contactId}` และ `PUT /v1/contacts/order`": "- **Contacts**: `GET /v1/contacts`, `POST /v1/contacts`, `PATCH /v1/contacts/{contactId}`, `DELETE /v1/contacts/{contactId}` and `PUT /v1/contacts/order`"
 "- **Interventions**: `POST /v1/calls/{callId}/interventions` และ `GET /v1/interventions/{interventionId}`": "- **Interventions**: `POST /v1/calls/{callId}/interventions` and `GET /v1/interventions/{interventionId}`"

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"breakscamwakeup/backend/internal/auth"
 	"breakscamwakeup/backend/internal/calls"
 	"breakscamwakeup/backend/internal/devjwt"
 
@@ -63,5 +65,137 @@ func TestSpecAsksForJWT(t *testing.T) {
 	}
 	if len(spec.Security) != 1 || spec.Security[0]["JWT"] == nil || spec.Components.SecuritySchemes["JWT"].BearerFormat != "JWT" {
 		t.Fatal("the page does not ask for a JWT", spec.Security)
+	}
+}
+
+func TestAuthEndpoints(t *testing.T) {
+	secret := strings.Repeat("a", 32)
+	phone, otp := "+66812345678", "654321"
+
+	// Disabled when Auth is nil -> 404.
+	disabled := New(Config{Calls: calls.NewService(noRooms{}, time.Now), UserToken: userToken, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))})
+	for _, tc := range [][2]string{
+		{"/v1/auth/otp", `{"phone":"+66812345678"}`},
+		{"/v1/auth/otp/verify", `{"challengeId":"01950000-0000-7000-8000-000000000000","code":"654321"}`},
+		{"/v1/auth/refresh", `{"refreshToken":"abc"}`},
+		{"/v1/auth/logout", ""},
+	} {
+		if code, _ := do(disabled, "POST", tc[0], "", tc[1]); code != 404 {
+			t.Fatalf("disabled %s = %d, want 404", tc[0], code)
+		}
+	}
+
+	logs := &bytes.Buffer{}
+	authSvc := auth.New(auth.Config{Phone: phone, OTPCode: otp, JWTSecret: secret})
+	h := New(Config{
+		Calls:     calls.NewService(noRooms{}, time.Now),
+		UserToken: userToken,
+		JWTSecret: secret,
+		Auth:      authSvc,
+		Log:       slog.New(slog.NewTextHandler(logs, nil)),
+	})
+
+	// Invalid phone -> 422.
+	if code, _ := do(h, "POST", "/v1/auth/otp", "", `{"phone":"0812345678"}`); code != 422 {
+		t.Fatalf("invalid phone = %d, want 422", code)
+	}
+
+	// Unknown phone -> 202, but verify -> 422.
+	code, unknownCh := do(h, "POST", "/v1/auth/otp", "", `{"phone":"+66899999999"}`)
+	if code != 202 || unknownCh["challengeId"] == "" || unknownCh["expiresAt"] == "" {
+		t.Fatalf("unknown phone otp = %d %v", code, unknownCh)
+	}
+	if code, _ := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+unknownCh["challengeId"].(string)+`","code":"`+otp+`"}`); code != 422 {
+		t.Fatalf("unknown phone verify = %d, want 422", code)
+	}
+
+	// Configured phone -> 202, wrong code -> 422, valid code -> 200 Tokens.
+	code, ch := do(h, "POST", "/v1/auth/otp", "", `{"phone":"`+phone+`"}`)
+	if code != 202 {
+		t.Fatalf("otp = %d %v", code, ch)
+	}
+	chID := ch["challengeId"].(string)
+	if code, _ := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+chID+`","code":"000000"}`); code != 422 {
+		t.Fatalf("wrong otp = %d, want 422", code)
+	}
+	code, tokens := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+chID+`","code":"`+otp+`"}`)
+	if code != 200 || tokens["accessToken"] == "" || tokens["refreshToken"] == "" || tokens["expiresAt"] == "" {
+		t.Fatalf("verify = %d %v", code, tokens)
+	}
+	access1 := tokens["accessToken"].(string)
+	refresh1 := tokens["refreshToken"].(string)
+
+	// Access token, static DEV_USER_TOKEN, and devtoken all work on protected routes.
+	devTok, err := devjwt.Issue(secret, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{access1, userToken, devTok} {
+		if code, _ := do(h, "GET", "/v1/contacts", "Bearer "+tok, ""); code != 200 {
+			t.Fatalf("GET /v1/contacts with token = %d, want 200", code)
+		}
+	}
+
+	// Refresh rotates tokens; reusing old refresh token returns 401 and revokes session.
+	code, refreshed := do(h, "POST", "/v1/auth/refresh", "", `{"refreshToken":"`+refresh1+`"}`)
+	if code != 200 {
+		t.Fatalf("refresh = %d %v", code, refreshed)
+	}
+	access2 := refreshed["accessToken"].(string)
+	refresh2 := refreshed["refreshToken"].(string)
+
+	if code, _ := do(h, "POST", "/v1/auth/refresh", "", `{"refreshToken":"`+refresh1+`"}`); code != 401 {
+		t.Fatalf("reused refresh = %d, want 401", code)
+	}
+	if code, _ := do(h, "POST", "/v1/auth/refresh", "", `{"refreshToken":"`+refresh2+`"}`); code != 401 {
+		t.Fatalf("refresh after reuse = %d, want 401", code)
+	}
+	if code, _ := do(h, "GET", "/v1/contacts", "Bearer "+access2, ""); code != 401 {
+		t.Fatalf("access after reuse = %d, want 401", code)
+	}
+
+	// Concurrent refresh: two requests with the same refresh token -> exactly one 200 and one 401.
+	_, ch2 := do(h, "POST", "/v1/auth/otp", "", `{"phone":"`+phone+`"}`)
+	_, tok2 := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+ch2["challengeId"].(string)+`","code":"`+otp+`"}`)
+	concurrentRefresh := tok2["refreshToken"].(string)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	codes := make([]int, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			codes[i], _ = do(h, "POST", "/v1/auth/refresh", "", `{"refreshToken":"`+concurrentRefresh+`"}`)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	if !((codes[0] == 200 && codes[1] == 401) || (codes[0] == 401 && codes[1] == 200)) {
+		t.Fatalf("concurrent refresh codes = %v, want one 200 and one 401", codes)
+	}
+
+	// Logout returns 204 and revokes both access and refresh tokens immediately.
+	_, ch3 := do(h, "POST", "/v1/auth/otp", "", `{"phone":"`+phone+`"}`)
+	_, tok3 := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+ch3["challengeId"].(string)+`","code":"`+otp+`"}`)
+	access3 := tok3["accessToken"].(string)
+	refresh3 := tok3["refreshToken"].(string)
+
+	if code, _ := do(h, "POST", "/v1/auth/logout", "Bearer "+access3, ""); code != 204 {
+		t.Fatalf("logout = %d, want 204", code)
+	}
+	if code, _ := do(h, "GET", "/v1/contacts", "Bearer "+access3, ""); code != 401 {
+		t.Fatalf("access after logout = %d, want 401", code)
+	}
+	if code, _ := do(h, "POST", "/v1/auth/refresh", "", `{"refreshToken":"`+refresh3+`"}`); code != 401 {
+		t.Fatalf("refresh after logout = %d, want 401", code)
+	}
+
+	// Logs must never contain phone, OTP, or tokens.
+	for _, secretVal := range []string{phone, otp, access1, refresh1, access2, refresh2, access3, refresh3} {
+		if strings.Contains(logs.String(), secretVal) {
+			t.Fatalf("secret leaked into logs: %q", secretVal)
+		}
 	}
 }

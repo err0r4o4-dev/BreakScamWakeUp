@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	devauth "breakscamwakeup/backend/internal/auth"
 	"breakscamwakeup/backend/internal/calls"
 	"breakscamwakeup/backend/internal/devjwt"
 	"breakscamwakeup/backend/internal/risk"
@@ -39,6 +40,8 @@ type Config struct {
 	UserToken string
 	// JWTSecret also lets the user routes accept a JWT from cmd/devtoken. Without it only UserToken works.
 	JWTSecret string
+	// Auth enables /v1/auth/* endpoints for development sign-in when configured.
+	Auth *devauth.Service
 	// ContactToken is for the device that plays a trusted contact. Without it those routes do not exist.
 	ContactToken              string
 	ContactAccess             func(room string) (calls.Access, error)
@@ -62,6 +65,14 @@ func New(cfg Config) http.Handler {
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { health(w, http.StatusOK) })
 	r.Get("/readyz", a.ready)
 	r.Post("/internal/v1/webhooks/livekit", a.liveKitWebhook)
+	if a.Auth != nil {
+		r.Route("/v1/auth", func(r chi.Router) {
+			r.Post("/otp", a.requestOTP)
+			r.Post("/otp/verify", a.verifyOTP)
+			r.Post("/refresh", a.refreshSession)
+			r.With(a.requireUser()).Post("/logout", a.logout)
+		})
+	}
 	r.Route("/v1/calls", func(r chi.Router) {
 		r.Use(a.requireUser())
 		r.Get("/", a.list)
@@ -130,10 +141,11 @@ func (r *recorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
-// requireUser accepts the static development token, or a JWT when JWTSecret is set.
+// requireUser accepts the static development token, a devtoken JWT, or an active auth session token.
 func (a *api) requireUser() func(http.Handler) http.Handler {
 	return a.requireToken(func(token string) bool {
-		return same(token, a.UserToken) || devjwt.Verify(a.JWTSecret, token) == nil
+		return same(token, a.UserToken) || devjwt.Verify(a.JWTSecret, token) == nil ||
+			(a.Auth != nil && a.Auth.VerifyAccess(token))
 	})
 }
 
@@ -184,11 +196,11 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, http.StatusConflict)
 	case errors.Is(err, calls.ErrDuplicatePhone):
 		failMessage(w, r, http.StatusConflict, "มีเบอร์นี้ในรายชื่อแล้ว")
-	case errors.Is(err, calls.ErrWorker):
+	case errors.Is(err, calls.ErrWorker), errors.Is(err, devauth.ErrUnauthorized):
 		fail(w, r, http.StatusUnauthorized)
 	case errors.Is(err, calls.ErrTooMany):
 		fail(w, r, http.StatusTooManyRequests)
-	case errors.Is(err, errInvalid), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrInvalidOrder), errors.Is(err, calls.ErrKeyReused):
+	case errors.Is(err, errInvalid), errors.Is(err, devauth.ErrInvalidOTP), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrInvalidOrder), errors.Is(err, calls.ErrKeyReused):
 		fail(w, r, http.StatusUnprocessableEntity)
 	default:
 		a.unexpected(w, r, err)
