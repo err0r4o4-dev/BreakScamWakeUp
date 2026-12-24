@@ -39,8 +39,8 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 ### B8 เพิ่มเทสต์ data race
 
-- [ ] เทสต์ที่เพิ่ม แก้ ลบ และเรียงรายชื่อ พร้อมกับเรียก `StartIntervention` และ `Calling`
-- [ ] แก้คำสั่ง race ใน `backend/README.md` ให้ mount `docs/` ด้วย เพราะคำสั่งเดิมทำให้เทสต์ Swagger ล้ม รันจากโฟลเดอร์หลัก:
+- [x] เทสต์ที่เพิ่ม แก้ ลบ และเรียงรายชื่อ พร้อมกับเรียก `StartIntervention` และ `Calling`
+- [x] แก้คำสั่ง race ใน `backend/README.md` ให้ mount `docs/` ด้วย เพราะคำสั่งเดิมทำให้เทสต์ Swagger ล้ม รันจากโฟลเดอร์หลัก:
 
   ```powershell
   docker run --rm -v "${PWD}/backend:/repo/backend" -v "${PWD}/docs:/repo/docs" -w /repo/backend golang:1.27 go test -race ./internal/...
@@ -138,7 +138,7 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 ตรวจในทุก pull request เฉพาะข้อที่เกี่ยวกับส่วนที่แก้:
 
 - [ ] ใน `backend/`: `gofmt -l .` ไม่มีผลลัพธ์, `go vet ./...` และ `go test -count=1 ./...` ผ่าน
-- [ ] คำสั่ง race ใน B8 ผ่าน
+- [x] คำสั่ง race ใน B8 ผ่าน
 - [ ] `go test -tags integration -count=1 ./integration/` ผ่าน (ต้องเปิด LiveKit ในเครื่อง ดู `backend/README.md`)
 - [ ] เมื่อแก้ `ai-worker/`: `uv run python -m unittest discover -s tests -t .` และ `uv run python -m unittest integration.test_call` ผ่าน
 - [ ] endpoint ใหม่ของ B11 ลองใน `/dev/docs` แล้วตรงกับ spec

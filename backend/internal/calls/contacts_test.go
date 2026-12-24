@@ -2,6 +2,7 @@ package calls
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -137,4 +138,63 @@ func TestContactsConcurrentAccess(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestContactsAndInterventionConcurrentAccess(t *testing.T) {
+	s, rooms, _, user, id := setup(t)
+	s.SetContacts(rooms, []Contact{first, second})
+	if _, err := s.Answer(user, id); err != nil {
+		t.Fatal(err)
+	}
+
+	var bg sync.WaitGroup
+	origBg := s.background
+	s.background = func(f func()) {
+		bg.Add(1)
+		origBg(func() {
+			defer bg.Done()
+			f()
+		})
+	}
+
+	var wg sync.WaitGroup
+	for i := range 10 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for j := range 10 {
+				phone := fmt.Sprintf("+6683%02d%05d", i, j)
+				c, _, err := s.AddContact("ญาติ", "เพื่อน", phone)
+				if err == nil {
+					name := "แก้ไข"
+					_, _, _ = s.UpdateContact(c.ID, &name, nil, nil)
+					_ = s.DeleteContact(c.ID)
+				}
+				cur := s.Contacts()
+				if len(cur) > 1 {
+					ids := make([]uuid.UUID, len(cur))
+					for k, item := range cur {
+						ids[len(cur)-1-k] = item.ID
+					}
+					_, _ = s.ReorderContacts(ids)
+				}
+			}
+		}(i)
+	}
+
+	for i := range 10 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for j := range 10 {
+				_, _ = s.StartIntervention(ctx, user, id, fmt.Sprintf("race-key-%d-%d", i, j), nil)
+				if ring, ok := s.Calling(user); ok {
+					_ = s.ContactLeft(ctx, ring.Room)
+				}
+			}
+		}(i)
+	}
+
+	wg.Wait()
+	bg.Wait()
 }
