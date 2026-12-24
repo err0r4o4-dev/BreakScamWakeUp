@@ -11,7 +11,7 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 ## ก่อนเริ่ม
 
 - [x] อ่าน [AGENTS.md](../../AGENTS.md), [backend/README.md](../../backend/README.md), [docs/ARCHITECTURE.md](../ARCHITECTURE.md) และ [docs/SECURITY.md](../SECURITY.md)
-- [ ] แยก branch จาก `develop` ล่าสุด และส่ง pull request แยกกันตามลำดับนี้:
+- [x] แยก branch จาก `develop` ล่าสุด และส่ง pull request แยกกันตามลำดับนี้:
 
 | ลำดับ | งาน |
 |---|---|---|
