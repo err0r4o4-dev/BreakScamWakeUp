@@ -13,11 +13,11 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 - [x] อ่าน [AGENTS.md](../../AGENTS.md), [backend/README.md](../../backend/README.md), [docs/ARCHITECTURE.md](../ARCHITECTURE.md) และ [docs/SECURITY.md](../SECURITY.md)
 - [ ] แยก branch จาก `develop` ล่าสุด และส่ง pull request แยกกันตามลำดับนี้:
 
-| ลำดับ | งาน | Branch |
+| ลำดับ | งาน |
 |---|---|---|
-| 1 | B6 ถึง B10 | `task/b-contacts-fixes` |
-| 2 | B11 และ B12 | `task/b-auth` |
-| 3 | B13 | `task/b-provider-quota` |
+| 1 | B6 ถึง B10 |
+| 2 | B11 และ B12 |
+| 3 | B13 |
 
 ## รายการงาน
 
@@ -34,8 +34,8 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 ตอนนี้ `POST` และ `PATCH` ที่เบอร์ซ้ำตอบว่า "สถานะสายตอนนี้ทำรายการนี้ไม่ได้"
 
-- [ ] เปลี่ยน `message` เป็น "มีเบอร์นี้ในรายชื่อแล้ว" โดยคง status `409` และ `code` เป็น `conflict`
-- [ ] `409` ของสายยังใช้ข้อความเดิม และมีเทสต์ทั้งสองกรณี
+- [x] เปลี่ยน `message` เป็น "มีเบอร์นี้ในรายชื่อแล้ว" โดยคง status `409` และ `code` เป็น `conflict`
+- [x] `409` ของสายยังใช้ข้อความเดิม และมีเทสต์ทั้งสองกรณี
 
 ### B8 เพิ่มเทสต์ data race
 

@@ -44,6 +44,7 @@ const (
 var (
 	ErrUnknownContact = errors.New("not a trusted contact")
 	ErrInvalidOrder   = errors.New("contact order does not match trusted contacts")
+	ErrDuplicatePhone = errors.New("phone number already in contacts")
 	ErrTooMany        = errors.New("too many requests for help")
 	ErrKeyReused      = errors.New("idempotency key was used for another request")
 )
@@ -132,7 +133,7 @@ func (s *Service) AddContact(name, relationship, phone string) (Contact, int, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if slices.ContainsFunc(s.contacts, func(c Contact) bool { return c.Phone == phone }) {
-		return Contact{}, 0, ErrConflict
+		return Contact{}, 0, ErrDuplicatePhone
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -152,7 +153,7 @@ func (s *Service) UpdateContact(id uuid.UUID, name, relationship, phone *string)
 		return Contact{}, 0, ErrNotFound
 	}
 	if phone != nil && slices.ContainsFunc(s.contacts, func(c Contact) bool { return c.ID != id && c.Phone == *phone }) {
-		return Contact{}, 0, ErrConflict
+		return Contact{}, 0, ErrDuplicatePhone
 	}
 	if name != nil {
 		s.contacts[i].Name = *name

@@ -177,8 +177,8 @@ func TestCallFlow(t *testing.T) {
 		len(g.CanPublishSources) != 1 || g.CanPublishSources[0] != "microphone" {
 		t.Fatalf("token grants too much: %+v", g)
 	}
-	if code, _ := do(h, "POST", path+"/decline", bearer, ""); code != 409 {
-		t.Fatal("decline after answer", code)
+	if code, errBody := do(h, "POST", path+"/decline", bearer, ""); code != 409 || errBody["code"] != "conflict" || errBody["message"] != "สถานะสายตอนนี้ทำรายการนี้ไม่ได้" {
+		t.Fatal("decline after answer", code, errBody)
 	}
 	if code, _ := do(h, "POST", path+"/end", bearer, ""); code != 204 {
 		t.Fatal("end", code)

@@ -182,6 +182,8 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, http.StatusNotFound)
 	case errors.Is(err, calls.ErrConflict):
 		fail(w, r, http.StatusConflict)
+	case errors.Is(err, calls.ErrDuplicatePhone):
+		failMessage(w, r, http.StatusConflict, "มีเบอร์นี้ในรายชื่อแล้ว")
 	case errors.Is(err, calls.ErrWorker):
 		fail(w, r, http.StatusUnauthorized)
 	case errors.Is(err, calls.ErrTooMany):
@@ -417,8 +419,12 @@ var problems = map[int][2]string{
 }
 
 func fail(w http.ResponseWriter, r *http.Request, status int) {
+	failMessage(w, r, status, problems[status][1])
+}
+
+func failMessage(w http.ResponseWriter, r *http.Request, status int, message string) {
 	id, _ := r.Context().Value(requestIDKey{}).(string)
-	write(w, status, map[string]string{"code": problems[status][0], "message": problems[status][1], "requestId": id})
+	write(w, status, map[string]string{"code": problems[status][0], "message": message, "requestId": id})
 }
 
 func health(w http.ResponseWriter, status int) { write(w, status, map[string]string{"status": "ok"}) }
