@@ -7,28 +7,91 @@ import 'package:material_ui/material_ui.dart';
 import 'analysis_view.dart';
 import 'call_api.dart';
 import 'call_controller.dart';
+import 'contacts_screen.dart';
+import 'home_screen.dart';
+import 'settings_screen.dart';
 import 'theme.dart';
 
-class CallApp extends StatelessWidget {
+class CallApp extends StatefulWidget {
   const CallApp(this.controller, {super.key});
 
   final CallController controller;
+
+  @override
+  State<CallApp> createState() => _CallAppState();
+}
+
+class _CallAppState extends State<CallApp> {
+  int _tabIndex = 0;
+  ThemeMode _themeMode = ThemeMode.system;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'BreakScamWakeUp',
     theme: appTheme(Brightness.light),
     darkTheme: appTheme(Brightness.dark),
+    themeMode: _themeMode,
     home: ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => switch (controller.phase) {
-        CallPhase.idle => WaitingScreen(controller),
-        CallPhase.incoming => IncomingScreen(controller),
-        CallPhase.connecting || CallPhase.talking => TalkingScreen(controller),
-        CallPhase.helping => HelpScreen(controller),
+      listenable: widget.controller,
+      builder: (context, _) => switch (widget.controller.phase) {
+        CallPhase.idle => _IdleShell(
+          controller: widget.controller,
+          tabIndex: _tabIndex,
+          themeMode: _themeMode,
+          onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+          onTabSelected: (index) => setState(() => _tabIndex = index),
+        ),
+        CallPhase.incoming => IncomingScreen(widget.controller),
+        CallPhase.connecting || CallPhase.talking => TalkingScreen(widget.controller),
+        CallPhase.helping => HelpScreen(widget.controller),
       },
     ),
   );
+}
+
+/// Shows the 3 main tabs only while there is no call (F1 in docs/tasks/F-Todo.md).
+class _IdleShell extends StatelessWidget {
+  const _IdleShell({
+    required this.controller,
+    required this.tabIndex,
+    required this.themeMode,
+    required this.onThemeModeChanged,
+    required this.onTabSelected,
+  });
+
+  final CallController controller;
+  final int tabIndex;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
+  final ValueChanged<int> onTabSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Scaffold(
+      body: switch (tabIndex) {
+        0 => HomeScreen(controller: controller, onOpenContacts: () => onTabSelected(1)),
+        1 => ContactsScreen(controller: controller),
+        _ => SettingsScreen(themeMode: themeMode, onThemeModeChanged: onThemeModeChanged),
+      },
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: colors.border)),
+        ),
+        child: NavigationBar(
+          backgroundColor: colors.surface,
+          indicatorColor: colors.info,
+          selectedIndex: tabIndex,
+          onDestinationSelected: onTabSelected,
+          destinations: const [
+            NavigationDestination(icon: Icon(LucideIcons.shield), label: 'หน้าหลัก'),
+            NavigationDestination(icon: Icon(LucideIcons.users), label: 'คนที่ไว้ใจ'),
+            NavigationDestination(icon: Icon(LucideIcons.settings), label: 'ตั้งค่า'),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Stands in for the home screen (B1) until Phase 5. It never claims protection is on.

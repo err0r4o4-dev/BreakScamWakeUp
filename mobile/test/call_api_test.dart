@@ -11,7 +11,11 @@ void main() {
     'user-token',
     MockClient((r) async {
       seen?.add(r);
-      return http.Response(body == null ? '' : jsonEncode(body), status);
+      return http.Response(
+        body == null ? '' : jsonEncode(body),
+        status,
+        headers: const {'content-type': 'application/json; charset=utf-8'},
+      );
     }),
   );
 
@@ -91,5 +95,121 @@ void main() {
         throwsA(allOf(isNot(isA<CallGone>()), predicate((e) => !'$e'.contains('user-token')))),
       );
     }
+  });
+
+  test('reads protection status and treats unknown values as degraded', () async {
+    final seen = <http.Request>[];
+    final incomplete = await api(200, {
+      'status': 'setup_incomplete',
+      'issues': ['forwarding_unverified', 'no_trusted_contact'],
+      'mode': 'manual',
+      'autoCallEnabled': false,
+      'pausedUntil': null,
+    }, seen).protection();
+    expect(seen.single.method, 'GET');
+    expect(seen.single.url.path, '/v1/protection');
+    expect(incomplete.status, ProtectionStatus.setupIncomplete);
+    expect(incomplete.issues, ['forwarding_unverified', 'no_trusted_contact']);
+
+    for (final (raw, expected) in [
+      ('active', ProtectionStatus.active),
+      ('paused', ProtectionStatus.paused),
+      ('degraded', ProtectionStatus.degraded),
+      ('something_new', ProtectionStatus.degraded),
+    ]) {
+      final result = await api(200, {
+        'status': raw,
+        'issues': <String>[],
+        'mode': 'manual',
+        'autoCallEnabled': false,
+        'pausedUntil': null,
+      }).protection();
+      expect(result.status, expected);
+    }
+  });
+
+  test('lists contacts with full fields', () async {
+    final seen = <http.Request>[];
+    final list = await api(200, [
+      {
+        'id': 'c-1',
+        'name': 'แม่',
+        'relationship': 'มารดา',
+        'phone': '+66812345678',
+        'priority': 1,
+        'testedAt': null,
+      },
+    ], seen).contacts();
+    expect(seen.single.method, 'GET');
+    expect(seen.single.url.path, '/v1/contacts');
+    expect(list.single.id, 'c-1');
+    expect(list.single.name, 'แม่');
+    expect(list.single.relationship, 'มารดา');
+    expect(list.single.phone, '+66812345678');
+    expect(list.single.priority, 1);
+  });
+
+  test('creates, updates, reorders, and deletes contacts', () async {
+    final seen = <http.Request>[];
+    final contactJson = {
+      'id': 'c-1',
+      'name': 'แม่',
+      'relationship': 'มารดา',
+      'phone': '+66812345678',
+      'priority': 1,
+      'testedAt': null,
+    };
+
+    final created = await api(
+      201,
+      contactJson,
+      seen,
+    ).createContact(name: 'แม่', relationship: 'มารดา', phone: '+66812345678');
+    expect(created.id, 'c-1');
+    expect(jsonDecode(seen.last.body), {'name': 'แม่', 'relationship': 'มารดา', 'phone': '+66812345678'});
+
+    final updated = await api(200, {
+      ...contactJson,
+      'name': 'คุณแม่',
+    }, seen).updateContact('c-1', name: 'คุณแม่');
+    expect(updated.name, 'คุณแม่');
+    expect(jsonDecode(seen.last.body), {'name': 'คุณแม่'});
+
+    final reordered = await api(200, [contactJson], seen).reorderContacts(['c-1']);
+    expect(reordered.single.id, 'c-1');
+    expect(jsonDecode(seen.last.body), {
+      'contactIds': ['c-1'],
+    });
+
+    await api(204, null, seen).deleteContact('c-1');
+
+    expect(seen.map((r) => '${r.method} ${r.url.path}'), [
+      'POST /v1/contacts',
+      'PATCH /v1/contacts/c-1',
+      'PUT /v1/contacts/order',
+      'DELETE /v1/contacts/c-1',
+    ]);
+  });
+
+  test('maps contact errors separately from CallGone', () async {
+    for (final (status, matcher) in [
+      (409, isA<ContactConflict>()),
+      (422, isA<ContactInvalid>()),
+      (404, isA<ContactNotFound>()),
+    ]) {
+      await expectLater(
+        api(status, {'code': 'x'}).updateContact('c-1', name: 'แม่'),
+        throwsA(allOf(matcher, isNot(isA<CallGone>()))),
+      );
+      await expectLater(
+        api(status, {'code': 'x'}).deleteContact('c-1'),
+        throwsA(allOf(matcher, isNot(isA<CallGone>()))),
+      );
+    }
+    await expectLater(
+      api(409, {'code': 'x'}).createContact(name: 'แม่', relationship: 'มารดา', phone: '+66812345678'),
+      throwsA(isA<ContactConflict>()),
+    );
+    await expectLater(api(422, {'code': 'x'}).reorderContacts(['c-1']), throwsA(isA<ContactInvalid>()));
   });
 }

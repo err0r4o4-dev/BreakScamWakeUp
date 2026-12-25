@@ -19,6 +19,11 @@ class FakeApi implements CallApi {
   Object? analysisError, tacticsError;
   List<String> reasons = [];
 
+  Protection protectionState = const Protection(
+    status: ProtectionStatus.setupIncomplete,
+    issues: ['forwarding_unverified', 'no_trusted_contact'],
+  );
+  Object? protectionError, contactError;
   List<Contact> contactList = [];
   Help helpState = const Help(id: 'help-1', status: HelpStatus.calling, contactId: 'c-1');
   Object? helpStartError, helpReadError;
@@ -69,7 +74,95 @@ class FakeApi implements CallApi {
   }
 
   @override
-  Future<List<Contact>> contacts() async => contactList;
+  Future<Protection> protection() async {
+    if (protectionError case final e?) throw e;
+    return protectionState;
+  }
+
+  @override
+  Future<List<Contact>> contacts() async {
+    if (contactError case final e?) throw e;
+    return contactList;
+  }
+
+  @override
+  Future<Contact> createContact({
+    required String name,
+    required String relationship,
+    required String phone,
+  }) async {
+    log.add('createContact $name');
+    if (contactError case final e?) throw e;
+    if (contactList.any((c) => c.phone == phone)) throw const ContactConflict();
+    final created = Contact(
+      id: 'c-${contactList.length + 1}',
+      name: name,
+      relationship: relationship,
+      phone: phone,
+      priority: contactList.length + 1,
+    );
+    contactList = [...contactList, created];
+    return created;
+  }
+
+  @override
+  Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async {
+    log.add('updateContact $id');
+    if (contactError case final e?) throw e;
+    final index = contactList.indexWhere((c) => c.id == id);
+    if (index == -1) throw const ContactNotFound();
+    if (phone != null && contactList.any((c) => c.id != id && c.phone == phone)) {
+      throw const ContactConflict();
+    }
+    final old = contactList[index];
+    final updated = Contact(
+      id: old.id,
+      name: name ?? old.name,
+      relationship: relationship ?? old.relationship,
+      phone: phone ?? old.phone,
+      priority: old.priority,
+    );
+    contactList = [for (var i = 0; i < contactList.length; i++) i == index ? updated : contactList[i]];
+    return updated;
+  }
+
+  @override
+  Future<void> deleteContact(String id) async {
+    log.add('deleteContact $id');
+    if (contactError case final e?) throw e;
+    final index = contactList.indexWhere((c) => c.id == id);
+    if (index == -1) throw const ContactNotFound();
+    final remaining = [
+      for (var i = 0; i < contactList.length; i++)
+        if (i != index) contactList[i],
+    ];
+    contactList = [
+      for (var i = 0; i < remaining.length; i++)
+        Contact(
+          id: remaining[i].id,
+          name: remaining[i].name,
+          relationship: remaining[i].relationship,
+          phone: remaining[i].phone,
+          priority: i + 1,
+        ),
+    ];
+  }
+
+  @override
+  Future<List<Contact>> reorderContacts(List<String> contactIds) async {
+    log.add('reorderContacts ${contactIds.join(',')}');
+    if (contactError case final e?) throw e;
+    final byId = {for (final c in contactList) c.id: c};
+    if (contactIds.length != byId.length || contactIds.toSet().length != byId.length) {
+      throw const ContactInvalid();
+    }
+    contactList = [
+      for (var i = 0; i < contactIds.length; i++)
+        if (byId[contactIds[i]] case final c?)
+          Contact(id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, priority: i + 1),
+    ];
+    return contactList;
+  }
 
   @override
   Future<Help> startHelp(String id, String key, {String? contactId}) async {

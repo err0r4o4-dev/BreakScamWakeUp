@@ -52,6 +52,12 @@ class CallController extends ChangeNotifier {
   /// Who the user can ask for help. Empty when none are known, and then the app offers no way to ask.
   List<Contact> contacts = const [];
 
+  /// Latest protection status from GET /v1/protection. Null when unreadable or not fetched yet.
+  Protection? protection;
+
+  /// Trusted contacts shown on the home screen while idle.
+  List<Contact> homeContacts = const [];
+
   /// The request for help, from the moment the user leaves the caller. Null while the backend has not answered.
   Help? help;
 
@@ -122,6 +128,51 @@ class CallController extends ChangeNotifier {
         );
       }
     }
+    if (phase == CallPhase.idle) {
+      await _loadHome();
+    }
+    _changed();
+  }
+
+  Future<void> _loadHome() async {
+    try {
+      protection = await _api.protection();
+    } catch (_) {
+      protection = null;
+    }
+    try {
+      homeContacts = await _api.contacts();
+    } catch (_) {
+      homeContacts = const [];
+    }
+  }
+
+  Future<Contact> createContact({
+    required String name,
+    required String relationship,
+    required String phone,
+  }) async {
+    await _api.createContact(name: name, relationship: relationship, phone: phone);
+    await _loadHome();
+    _changed();
+    return homeContacts.last;
+  }
+
+  Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async {
+    final updated = await _api.updateContact(id, name: name, relationship: relationship, phone: phone);
+    await _loadHome();
+    _changed();
+    return updated;
+  }
+
+  Future<void> deleteContact(String id) async {
+    await _api.deleteContact(id);
+    await _loadHome();
+    _changed();
+  }
+
+  Future<void> reorderContacts(List<String> contactIds) async {
+    homeContacts = await _api.reorderContacts(contactIds);
     _changed();
   }
 

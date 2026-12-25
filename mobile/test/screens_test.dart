@@ -46,7 +46,11 @@ void main() {
     await tester.tap(find.text('วางสาย'));
     await tester.pump();
     expect(api.log, ['answer call-1', 'end call-1']);
-    expect(find.text('รอสายทดสอบ'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    api.calls = [];
+    await controller.refresh();
+    await tester.pump();
+    expect(find.text('ยังไม่ได้เปิดการป้องกัน'), findsOneWidget);
   });
 
   Future<void> see(WidgetTester tester, Call call) async {
@@ -215,7 +219,11 @@ void main() {
       expect(find.text('ปิดไมค์'), findsOneWidget);
       await tester.tap(find.text('วางสาย'));
       await tester.pump();
-      expect(find.text('รอสายทดสอบ'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      api.calls = [];
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('ยังไม่ได้เปิดการป้องกัน'), findsOneWidget);
     });
 
     testWidgets('when nobody can be reached the user is told, and may try again', (tester) async {
@@ -274,6 +282,159 @@ void main() {
     await tester.pump();
     expect(find.text('ยังไม่ได้เปิดการป้องกัน'), findsOneWidget);
     expect(find.textContaining('ได้รับการปกป้อง'), findsNothing);
+  });
+
+  group('home screen (B1)', () {
+    testWidgets('shows active protection only when online and confirmed', (tester) async {
+      api.protectionState = const Protection(status: ProtectionStatus.active);
+      await show(tester);
+      // Before first refresh, controller.online is false.
+      expect(find.text('คุณได้รับการปกป้อง'), findsNothing);
+      expect(find.text('ตอนนี้รับสายไม่ได้'), findsOneWidget);
+      expect(find.text('กำลังลองเชื่อมต่อใหม่'), findsOneWidget);
+
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('คุณได้รับการปกป้อง'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.shieldCheck), findsOneWidget);
+      expect(find.text('ตอนนี้รับสายไม่ได้'), findsNothing);
+
+      api.listError = Exception('offline');
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('คุณได้รับการปกป้อง'), findsNothing);
+      expect(find.text('ตอนนี้รับสายไม่ได้'), findsOneWidget);
+    });
+
+    testWidgets('shows setup_incomplete issues in plain Thai and opens contacts tab', (tester) async {
+      api.protectionState = const Protection(
+        status: ProtectionStatus.setupIncomplete,
+        issues: ['forwarding_unverified', 'no_trusted_contact'],
+      );
+      await show(tester);
+      await controller.refresh();
+      await tester.pump();
+
+      expect(find.text('ยังไม่ได้เปิดการป้องกัน'), findsOneWidget);
+      expect(find.text('• ยังไม่ได้ตั้งการโอนสาย'), findsOneWidget);
+      expect(find.text('• ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);
+      expect(find.text('คุณได้รับการปกป้อง'), findsNothing);
+
+      await tester.tap(find.text('เพิ่มคนที่ไว้ใจ'));
+      await tester.pump();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);
+    });
+
+    testWidgets('shows degraded or unreadable protection as unable to protect', (tester) async {
+      api.protectionState = const Protection(status: ProtectionStatus.degraded);
+      await show(tester);
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('ตอนนี้เราปกป้องคุณไม่ได้'), findsOneWidget);
+      expect(find.text('คุณได้รับการปกป้อง'), findsNothing);
+
+      api.protectionState = const Protection(status: ProtectionStatus.active);
+      api.protectionError = Exception('boom');
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('ตอนนี้เราปกป้องคุณไม่ได้'), findsOneWidget);
+      expect(find.text('คุณได้รับการปกป้อง'), findsNothing);
+    });
+
+    testWidgets('shows priority 1 contact or empty message', (tester) async {
+      api.contactList = [];
+      await show(tester);
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);
+
+      api.contactList = const [
+        Contact(id: 'c-2', name: 'พ่อ', relationship: 'บิดา', phone: '+66822222222', priority: 2),
+        Contact(id: 'c-1', name: 'แม่', relationship: 'มารดา', phone: '+66811111111', priority: 1),
+      ];
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('แม่ (มารดา)'), findsOneWidget);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('home screen fits at 320 px and 200% text, ${brightness.name}', (tester) async {
+        tester.view
+          ..physicalSize = const Size(320, 568)
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher
+          ..textScaleFactorTestValue = 2
+          ..platformBrightnessTestValue = brightness;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await show(tester);
+        await controller.refresh();
+        await tester.pump();
+        expect(find.text('เพิ่มคนที่ไว้ใจ'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  testWidgets('bottom bar switches tabs and hides during a call', (tester) async {
+    await show(tester);
+    await controller.refresh();
+    await tester.pump();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('หน้าหลัก'), findsOneWidget);
+    expect(find.text('คนที่ไว้ใจ'), findsOneWidget);
+    expect(find.text('ตั้งค่า'), findsOneWidget);
+
+    await tester.tap(find.text('คนที่ไว้ใจ'));
+    await tester.pump();
+    expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);
+
+    await tester.tap(find.text('ตั้งค่า'));
+    await tester.pump();
+    expect(find.text('การโอนสาย: ยังไม่ได้ตั้ง'), findsOneWidget);
+
+    await tester.tap(find.text('หน้าหลัก'));
+    await tester.pump();
+    expect(find.text('ยังไม่ได้เปิดการป้องกัน'), findsOneWidget);
+
+    api.calls = [ringing];
+    await controller.refresh();
+    await tester.pump();
+    expect(find.byType(NavigationBar), findsNothing);
+
+    await controller.answer();
+    await tester.pump();
+    expect(find.byType(NavigationBar), findsNothing);
+
+    api.calls = [];
+    await controller.hangUp();
+    await tester.pump();
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('settings switches theme mode between light, dark, and system', (tester) async {
+    await show(tester);
+    await controller.refresh();
+    await tester.pump();
+
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.system);
+
+    await tester.tap(find.text('ตั้งค่า'));
+    await tester.pump();
+    expect(find.text('การโอนสาย: ยังไม่ได้ตั้ง'), findsOneWidget);
+
+    await tester.tap(find.text('มืด'));
+    await tester.pump();
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
+
+    await tester.tap(find.text('สว่าง'));
+    await tester.pump();
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.light);
+
+    await tester.tap(find.text('ตามเครื่อง'));
+    await tester.pump();
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.system);
   });
 
   for (final brightness in Brightness.values) {
