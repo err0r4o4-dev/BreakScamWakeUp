@@ -32,9 +32,26 @@ class Call {
 
 /// A person the user trusts.
 class Contact {
-  const Contact({required this.id, required this.name});
+  const Contact({
+    required this.id,
+    required this.name,
+    this.relationship = '',
+    this.phone = '',
+    this.priority = 1,
+  });
 
-  final String id, name;
+  final String id, name, relationship, phone;
+  final int priority;
+}
+
+/// Protection.status in docs/openapi.yaml.
+enum ProtectionStatus { active, setupIncomplete, paused, degraded }
+
+class Protection {
+  const Protection({required this.status, this.issues = const []});
+
+  final ProtectionStatus status;
+  final List<String> issues;
 }
 
 /// InterventionStatus in docs/openapi.yaml. Only the user starts help, so there is no countdown.
@@ -62,6 +79,21 @@ class CallGone implements Exception {
   const CallGone();
 }
 
+/// Another trusted contact already uses this phone number.
+class ContactConflict implements Exception {
+  const ContactConflict();
+}
+
+/// The backend rejected a contact payload as invalid.
+class ContactInvalid implements Exception {
+  const ContactInvalid();
+}
+
+/// The trusted contact does not exist.
+class ContactNotFound implements Exception {
+  const ContactNotFound();
+}
+
 /// The call operations of docs/openapi.yaml.
 abstract interface class CallApi {
   Future<List<Call>> list();
@@ -74,7 +106,13 @@ abstract interface class CallApi {
   Future<void> startAnalysis(String id);
   Future<void> stopAnalysis(String id);
 
+  Future<Protection> protection();
+
   Future<List<Contact>> contacts();
+  Future<Contact> createContact({required String name, required String relationship, required String phone});
+  Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone});
+  Future<void> deleteContact(String id);
+  Future<List<Contact>> reorderContacts(List<String> contactIds);
 
   /// Takes the user away from the caller and calls a contact. Repeating a [key] never starts a second one.
   Future<Help> startHelp(String id, String key, {String? contactId});
@@ -133,10 +171,66 @@ class HttpCallApi implements CallApi {
       ((await _send('GET', '/v1/calls/$id'))['tactics'] as List).cast<String>();
 
   @override
-  Future<List<Contact>> contacts() async => [
-    for (final item in (await _send('GET', '/v1/contacts'))['_list'] as List)
-      Contact(id: (item as Map<String, dynamic>)['id'] as String, name: item['name'] as String),
+  Future<Protection> protection() async {
+    final body = await _send('GET', '/v1/protection');
+    final status = switch (body['status']) {
+      'active' => ProtectionStatus.active,
+      'setup_incomplete' => ProtectionStatus.setupIncomplete,
+      'paused' => ProtectionStatus.paused,
+      // A value this version does not know must not look safe.
+      _ => ProtectionStatus.degraded,
+    };
+    return Protection(status: status, issues: ((body['issues'] as List?) ?? const []).cast<String>());
+  }
+
+  @override
+  Future<List<Contact>> contacts() async =>
+      _contacts(await _send('GET', '/v1/contacts', contactErrors: true));
+
+  @override
+  Future<Contact> createContact({
+    required String name,
+    required String relationship,
+    required String phone,
+  }) async => _contact(
+    await _send(
+      'POST',
+      '/v1/contacts',
+      contactErrors: true,
+      body: {'name': name, 'relationship': relationship, 'phone': phone},
+    ),
+  );
+
+  @override
+  Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async =>
+      _contact(
+        await _send(
+          'PATCH',
+          '/v1/contacts/$id',
+          contactErrors: true,
+          body: {'name': ?name, 'relationship': ?relationship, 'phone': ?phone},
+        ),
+      );
+
+  @override
+  Future<void> deleteContact(String id) => _send('DELETE', '/v1/contacts/$id', contactErrors: true);
+
+  @override
+  Future<List<Contact>> reorderContacts(List<String> contactIds) async => _contacts(
+    await _send('PUT', '/v1/contacts/order', contactErrors: true, body: {'contactIds': contactIds}),
+  );
+
+  List<Contact> _contacts(Map<String, dynamic> body) => [
+    for (final item in (body['_list'] as List).cast<Map<String, dynamic>>()) _contact(item),
   ];
+
+  Contact _contact(Map<String, dynamic> item) => Contact(
+    id: item['id'] as String,
+    name: item['name'] as String,
+    relationship: item['relationship'] as String? ?? '',
+    phone: item['phone'] as String? ?? '',
+    priority: item['priority'] as int? ?? 1,
+  );
 
   @override
   Future<Help> startHelp(String id, String key, {String? contactId}) async =>
@@ -157,6 +251,7 @@ class HttpCallApi implements CallApi {
     String path, {
     String? key,
     Map<String, Object?>? body,
+    bool contactErrors = false,
   }) async {
     final request = http.Request(method, _base.resolve(path))..headers['Authorization'] = 'Bearer $_token';
     if (key != null) request.headers['Idempotency-Key'] = key;
@@ -166,11 +261,14 @@ class HttpCallApi implements CallApi {
     }
     final response = await _client.send(request).then(http.Response.fromStream).timeout(_timeout);
     return switch (response.statusCode) {
-      200 || 202 => switch (jsonDecode(utf8.decode(response.bodyBytes))) {
+      200 || 201 || 202 => switch (jsonDecode(utf8.decode(response.bodyBytes))) {
         final Map<String, dynamic> map => map,
         final list => {'_list': list}, // GET /v1/contacts answers with a list
       },
       204 => const {},
+      404 when contactErrors => throw const ContactNotFound(),
+      409 when contactErrors => throw const ContactConflict(),
+      422 when contactErrors => throw const ContactInvalid(),
       404 || 409 => throw const CallGone(),
       final status => throw http.ClientException('HTTP $status'),
     };
