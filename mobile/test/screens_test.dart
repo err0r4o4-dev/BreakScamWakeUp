@@ -343,8 +343,18 @@ void main() {
     });
 
     testWidgets('shows priority 1 contact or empty message', (tester) async {
-      api.contactList = [];
       await show(tester);
+      expect(find.text('กำลังโหลดรายชื่อ...'), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsNothing);
+
+      api.contactsReadError = Exception('offline');
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('อ่านรายชื่อไม่ได้'), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsNothing);
+
+      api.contactsReadError = null;
+      api.contactList = [];
       await controller.refresh();
       await tester.pump();
       expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);

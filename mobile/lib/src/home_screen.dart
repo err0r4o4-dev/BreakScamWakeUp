@@ -18,7 +18,8 @@ class HomeScreen extends StatelessWidget {
     final protection = controller.protection;
     final status = online ? protection?.status : null;
     final issues = protection?.issues ?? const <String>[];
-    final firstContact = controller.homeContacts.where((c) => c.priority == 1).firstOrNull;
+    final contacts = controller.homeContacts;
+    final firstContact = contacts?.where((c) => c.priority == 1).firstOrNull;
 
     return Scaffold(
       body: SafeArea(
@@ -33,7 +34,12 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   _ProtectionCard(status: status, issues: issues, onOpenContacts: onOpenContacts),
                   if (!online) const _OfflineCard(),
-                  _FirstContactCard(contact: firstContact, onOpenContacts: onOpenContacts),
+                  _FirstContactCard(
+                    contact: firstContact,
+                    loading: contacts == null && !controller.homeContactsError,
+                    error: controller.homeContactsError,
+                    onOpenContacts: onOpenContacts,
+                  ),
                 ],
               ),
             ),
@@ -169,9 +175,16 @@ class _OfflineCard extends StatelessWidget {
 }
 
 class _FirstContactCard extends StatelessWidget {
-  const _FirstContactCard({required this.contact, required this.onOpenContacts});
+  const _FirstContactCard({
+    required this.contact,
+    required this.loading,
+    required this.error,
+    required this.onOpenContacts,
+  });
 
   final Contact? contact;
+  final bool loading;
+  final bool error;
   final VoidCallback onOpenContacts;
 
   @override
@@ -188,9 +201,26 @@ class _FirstContactCard extends StatelessWidget {
       child: Column(
         spacing: 8,
         children: [
-          Icon(LucideIcons.users, size: 24, color: colors.action),
+          Icon(
+            error ? LucideIcons.circleAlert : LucideIcons.users,
+            size: 24,
+            color: error ? colors.critical : colors.action,
+          ),
           Text('คนที่จะโทรหาคนแรก', textAlign: TextAlign.center, style: text.titleLarge),
-          if (contact case final c?)
+          if (error) ...[
+            Text(
+              'อ่านรายชื่อไม่ได้',
+              textAlign: TextAlign.center,
+              style: text.bodyLarge!.copyWith(color: colors.critical),
+            ),
+            Text(
+              'กรุณารอสักครู่หรือตรวจสอบการเชื่อมต่อ',
+              textAlign: TextAlign.center,
+              style: text.bodyMedium,
+            ),
+          ] else if (loading)
+            Text('กำลังโหลดรายชื่อ...', textAlign: TextAlign.center, style: text.bodyMedium)
+          else if (contact case final c?)
             Text(
               c.relationship.isEmpty ? c.name : '${c.name} (${c.relationship})',
               textAlign: TextAlign.center,

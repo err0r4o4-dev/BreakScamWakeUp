@@ -55,8 +55,11 @@ class CallController extends ChangeNotifier {
   /// Latest protection status from GET /v1/protection. Null when unreadable or not fetched yet.
   Protection? protection;
 
-  /// Trusted contacts shown on the home screen while idle.
-  List<Contact> homeContacts = const [];
+  /// Trusted contacts shown on the home screen while idle. Null when unreadable or not fetched yet.
+  List<Contact>? homeContacts;
+
+  /// True when the latest attempt to read contacts failed.
+  bool homeContactsError = false;
 
   /// The request for help, from the moment the user leaves the caller. Null while the backend has not answered.
   Help? help;
@@ -142,8 +145,10 @@ class CallController extends ChangeNotifier {
     }
     try {
       homeContacts = await _api.contacts();
+      homeContactsError = false;
     } catch (_) {
-      homeContacts = const [];
+      homeContacts = null;
+      homeContactsError = true;
     }
   }
 
@@ -152,10 +157,10 @@ class CallController extends ChangeNotifier {
     required String relationship,
     required String phone,
   }) async {
-    await _api.createContact(name: name, relationship: relationship, phone: phone);
+    final created = await _api.createContact(name: name, relationship: relationship, phone: phone);
     await _loadHome();
     _changed();
-    return homeContacts.last;
+    return created;
   }
 
   Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async {
@@ -173,6 +178,7 @@ class CallController extends ChangeNotifier {
 
   Future<void> reorderContacts(List<String> contactIds) async {
     homeContacts = await _api.reorderContacts(contactIds);
+    homeContactsError = false;
     _changed();
   }
 
