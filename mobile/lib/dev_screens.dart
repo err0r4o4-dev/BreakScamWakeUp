@@ -1,0 +1,262 @@
+// Development-only preview menu for standalone screens in task P-F.
+// Run without a backend or token:
+//   cd mobile
+//   flutter run -d <device> -t lib/dev_screens.dart
+
+import 'package:flutter/foundation.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'src/screen_parts.dart';
+import 'src/theme.dart';
+
+void main() {
+  if (kReleaseMode) throw StateError('development only');
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const DevScreensApp());
+}
+
+/// Mock data from section 8 of docs/UI_DESIGN_BRIEF.md.
+abstract final class DevMockData {
+  static const userName = 'คุณสมศรี';
+  static const userAge = 67;
+  static const primaryContactName = 'นิด';
+  static const primaryContactRelation = 'ลูกสาว';
+  static const secondaryContactName = 'ต้น';
+  static const secondaryContactRelation = 'หลานชาย';
+  static const suspectNumber = '02-XXX-XXXX';
+  static const suspectDuration = '03:42';
+  static const suspectReasons = [
+    'อ้างเป็นเจ้าหน้าที่',
+    'ทำให้ตกใจกลัว',
+    'ห้ามบอกคนในครอบครัว',
+    'เร่งให้โอนเงิน',
+  ];
+  static const normalCallerLabel = 'ร้านส่งของ';
+  static const normalDuration = '01:10';
+  static const normalStatus = 'ยังไม่พบความเสี่ยง';
+}
+
+class DevScreensApp extends StatefulWidget {
+  const DevScreensApp({super.key});
+
+  @override
+  State<DevScreensApp> createState() => _DevScreensAppState();
+}
+
+class _DevScreensAppState extends State<DevScreensApp> {
+  ThemeMode _themeMode = ThemeMode.light;
+
+  void _toggleTheme() {
+    setState(() {
+      _themeMode = _themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'BreakScamWakeUp Dev Screens',
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      themeMode: _themeMode,
+      home: _DevMenuScreen(
+        isDark: _themeMode == ThemeMode.dark,
+        onToggleTheme: _toggleTheme,
+      ),
+    );
+  }
+}
+
+class _ScreenEntry {
+  const _ScreenEntry({
+    required this.code,
+    required this.title,
+    required this.subtitle,
+    this.builder,
+  });
+
+  final String code;
+  final String title;
+  final String subtitle;
+  final WidgetBuilder? builder;
+}
+
+class _DevMenuScreen extends StatelessWidget {
+  const _DevMenuScreen({
+    required this.isDark,
+    required this.onToggleTheme,
+  });
+
+  final bool isDark;
+  final VoidCallback onToggleTheme;
+
+  List<_ScreenEntry> get _entries => [
+        _ScreenEntry(
+          code: 'PF1',
+          title: 'ตัวอย่างโครงร่วมและปุ่ม',
+          subtitle: 'ScreenPage, PrimaryButton, SecondaryButton, QuietTextButton',
+          builder: (_) => const _PartsPreviewScreen(),
+        ),
+        const _ScreenEntry(
+          code: 'D5',
+          title: 'หลังเหตุการณ์ (PF2)',
+          subtitle: 'D5-01 คำถาม, D5-02 ให้ไปแล้ว, D5-03 ไม่ได้ให้ (รอสร้าง)',
+        ),
+        const _ScreenEntry(
+          code: 'A2',
+          title: 'แนะนำแอป (PF3)',
+          subtitle: '3 สไลด์แนะนำการใช้งาน (รอสร้าง)',
+        ),
+        const _ScreenEntry(
+          code: 'A4',
+          title: 'ความยินยอมและสิทธิ์ (PF4)',
+          subtitle: 'A4-01 ความยินยอม, A4-02 ถึง A4-04 สิทธิ์ (รอสร้าง)',
+        ),
+        const _ScreenEntry(
+          code: 'A5',
+          title: 'ตั้งค่าโอนสาย (PF5)',
+          subtitle: '4 ขั้นตอนเลือกค่ายและทดสอบโอนสาย (รอสร้าง)',
+        ),
+        const _ScreenEntry(
+          code: 'F1',
+          title: 'ระบบขัดข้อง (PF6)',
+          subtitle: 'F1-01 ไม่มีอินเทอร์เน็ต, F1-02 ระบบขัดข้อง (รอสร้าง)',
+        ),
+        const _ScreenEntry(
+          code: 'A1',
+          title: 'Splash (PF7)',
+          subtitle: 'โลโก้ ชื่อแอป และ tagline (รอสร้าง)',
+        ),
+        const _ScreenEntry(
+          code: 'A6',
+          title: 'เพิ่มคนที่ไว้ใจคนแรก (PF8)',
+          subtitle: 'A6-01 ฟอร์มเพิ่มรายชื่อ, A6-02 เตือนก่อนข้าม (รอสร้าง)',
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final entries = _entries;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('เมนูดูหน้าจอ (Dev)'),
+        actions: [
+          IconButton(
+            tooltip: isDark ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด',
+            onPressed: onToggleTheme,
+            icon: Icon(isDark ? LucideIcons.sun : LucideIcons.moon),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView.separated(
+              padding: const EdgeInsets.all(20),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final enabled = entry.builder != null;
+                return Semantics(
+                  button: enabled,
+                  enabled: enabled,
+                  child: Material(
+                    color: colors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      side: BorderSide(color: colors.border),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      enabled: enabled,
+                      title: Text(
+                        '${entry.code} · ${entry.title}',
+                        style: text.titleLarge,
+                      ),
+                      subtitle: Text(
+                        entry.subtitle,
+                        style: text.bodyMedium,
+                      ),
+                      trailing: enabled
+                          ? Icon(LucideIcons.chevronRight, color: colors.action)
+                          : Icon(LucideIcons.clock, color: colors.textMuted),
+                      onTap: enabled
+                          ? () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(builder: entry.builder!),
+                              )
+                          : null,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PartsPreviewScreen extends StatefulWidget {
+  const _PartsPreviewScreen();
+
+  @override
+  State<_PartsPreviewScreen> createState() => _PartsPreviewScreenState();
+}
+
+class _PartsPreviewScreenState extends State<_PartsPreviewScreen> {
+  String _lastAction = 'ยังไม่ได้กดปุ่ม';
+
+  void _record(String action) => setState(() => _lastAction = action);
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+
+    return ScreenPage(
+      appBar: AppBar(title: const Text('PF1 โครงร่วมและปุ่ม')),
+      actions: [
+        PrimaryButton(
+          label: 'ปุ่มหลัก',
+          icon: LucideIcons.check,
+          onPressed: () => _record('กดปุ่มหลัก'),
+        ),
+        SecondaryButton(
+          label: 'ปุ่มรอง',
+          icon: LucideIcons.phone,
+          onPressed: () => _record('กดปุ่มรอง'),
+        ),
+        QuietTextButton(
+          label: 'ปุ่มข้อความ',
+          onPressed: () => _record('กดปุ่มข้อความ'),
+        ),
+      ],
+      children: [
+        Text(
+          'ข้อมูลสมมติสำหรับดูหน้าจอ',
+          style: text.titleLarge,
+        ),
+        Text(
+          'ผู้ใช้: ${DevMockData.userName} (${DevMockData.userAge} ปี)\n'
+          'คนที่ไว้ใจ 1: ${DevMockData.primaryContactName} (${DevMockData.primaryContactRelation})\n'
+          'คนที่ไว้ใจ 2: ${DevMockData.secondaryContactName} (${DevMockData.secondaryContactRelation})\n'
+          'สายต้องสงสัย: ${DevMockData.suspectNumber} (${DevMockData.suspectDuration})',
+          style: text.bodyLarge,
+        ),
+        Text(
+          'สถานะล่าสุด: $_lastAction',
+          style: text.bodyMedium,
+        ),
+      ],
+    );
+  }
+}
