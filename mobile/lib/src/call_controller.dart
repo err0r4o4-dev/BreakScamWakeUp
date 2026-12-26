@@ -55,8 +55,11 @@ class CallController extends ChangeNotifier {
   /// Latest protection status from GET /v1/protection. Null when unreadable or not fetched yet.
   Protection? protection;
 
-  /// Trusted contacts shown on the home screen while idle.
-  List<Contact> homeContacts = const [];
+  /// Trusted contacts shown on the home screen while idle. Null when unreadable or not fetched yet.
+  List<Contact>? homeContacts;
+
+  /// True when the latest attempt to read contacts failed.
+  bool homeContactsError = false;
 
   /// The request for help, from the moment the user leaves the caller. Null while the backend has not answered.
   Help? help;
@@ -72,6 +75,7 @@ class CallController extends ChangeNotifier {
   Future<void> _closed = Future.value();
   Timer? _timer;
   bool _disposed = false;
+  bool _loadingHome = false;
 
   /// Calls the user already left. The backend may not know yet, so keep telling it.
   final _left = <String>{};
@@ -128,23 +132,38 @@ class CallController extends ChangeNotifier {
         );
       }
     }
-    if (phase == CallPhase.idle) {
-      await _loadHome();
-    }
     _changed();
+    if (phase == CallPhase.idle) {
+      _scheduleHomeLoad();
+    }
+  }
+
+  void _scheduleHomeLoad() {
+    if (_loadingHome) return;
+    _loadingHome = true;
+    unawaited(_loadHome().whenComplete(() => _loadingHome = false));
   }
 
   Future<void> _loadHome() async {
-    try {
-      protection = await _api.protection();
-    } catch (_) {
-      protection = null;
-    }
-    try {
-      homeContacts = await _api.contacts();
-    } catch (_) {
-      homeContacts = const [];
-    }
+    await Future.wait([
+      () async {
+        try {
+          protection = await _api.protection();
+        } catch (_) {
+          protection = null;
+        }
+      }(),
+      () async {
+        try {
+          homeContacts = await _api.contacts();
+          homeContactsError = false;
+        } catch (_) {
+          homeContacts = null;
+          homeContactsError = true;
+        }
+      }(),
+    ]);
+    _changed();
   }
 
   Future<Contact> createContact({
@@ -152,10 +171,10 @@ class CallController extends ChangeNotifier {
     required String relationship,
     required String phone,
   }) async {
-    await _api.createContact(name: name, relationship: relationship, phone: phone);
+    final created = await _api.createContact(name: name, relationship: relationship, phone: phone);
     await _loadHome();
     _changed();
-    return homeContacts.last;
+    return created;
   }
 
   Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async {
@@ -173,6 +192,7 @@ class CallController extends ChangeNotifier {
 
   Future<void> reorderContacts(List<String> contactIds) async {
     homeContacts = await _api.reorderContacts(contactIds);
+    homeContactsError = false;
     _changed();
   }
 

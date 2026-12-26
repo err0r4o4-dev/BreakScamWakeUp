@@ -598,4 +598,50 @@ void main() {
       expect((c.warning, background.vibrating), (false, false));
     });
   });
+
+  test('slow protection load does not delay incoming or ended calls and does not overlap', () async {
+    api.protectionGate = Completer();
+    await c.refresh();
+    expect(c.online, isTrue);
+    expect(c.phase, CallPhase.idle);
+    expect(api.protectionCalls, 1);
+
+    api.calls = [ringing];
+    await c.refresh();
+    expect(c.phase, CallPhase.incoming);
+
+    api.calls = [];
+    await c.refresh();
+    expect(c.phase, CallPhase.idle);
+    expect(api.protectionCalls, 1);
+
+    api.protectionGate!.complete();
+    await pumpEventQueue();
+    expect(c.protection, isNotNull);
+  });
+
+  test('createContact returns created contact even if reloading contacts fails', () async {
+    api.contactsReadError = Exception('offline');
+    final created = await c.createContact(name: 'แม่', relationship: 'มารดา', phone: '+66812345678');
+    expect(created.name, 'แม่');
+    expect(c.homeContactsError, isTrue);
+    expect(c.homeContacts, isNull);
+  });
+
+  test('homeContacts distinguishes loading, read error, and empty', () async {
+    expect(c.homeContacts, isNull);
+    expect(c.homeContactsError, isFalse);
+
+    api.contactsReadError = Exception('offline');
+    await c.refresh();
+    await pumpEventQueue();
+    expect(c.homeContacts, isNull);
+    expect(c.homeContactsError, isTrue);
+
+    api.contactsReadError = null;
+    await c.refresh();
+    await pumpEventQueue();
+    expect(c.homeContacts, isEmpty);
+    expect(c.homeContactsError, isFalse);
+  });
 }

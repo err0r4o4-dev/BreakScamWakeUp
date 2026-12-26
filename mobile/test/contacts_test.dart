@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:breakscamwakeup/src/call_api.dart';
 import 'package:breakscamwakeup/src/call_controller.dart';
 import 'package:breakscamwakeup/src/contacts_screen.dart';
@@ -15,7 +17,12 @@ void main() {
       expect(toThaiE164('081-234-5678'), '+66812345678');
       expect(toThaiE164('081 234 5678'), '+66812345678');
       expect(toThaiE164('021234567'), '+6621234567');
+      expect(toThaiE164('+6621234567'), '+6621234567');
+      expect(toThaiE164('0612345678'), '+66612345678');
+      expect(toThaiE164('0912345678'), '+66912345678');
+      expect(toThaiE164('+66612345678'), '+66612345678');
       expect(toThaiE164('+66812345678'), '+66812345678');
+      expect(toThaiE164('+66912345678'), '+66912345678');
     });
 
     test('rejects invalid phone numbers', () {
@@ -25,6 +32,12 @@ void main() {
       expect(toThaiE164('081234567890'), isNull);
       expect(toThaiE164('abcdefghij'), isNull);
       expect(toThaiE164('+1234567890'), isNull);
+      expect(toThaiE164('061234567'), isNull);
+      expect(toThaiE164('081234567'), isNull);
+      expect(toThaiE164('091234567'), isNull);
+      expect(toThaiE164('+6661234567'), isNull);
+      expect(toThaiE164('+6681234567'), isNull);
+      expect(toThaiE164('+6691234567'), isNull);
     });
   });
 
@@ -46,6 +59,40 @@ void main() {
       await tester.tap(find.text('คนที่ไว้ใจ'));
       await tester.pump();
     }
+
+    testWidgets('shows loading and read error states instead of empty state', (tester) async {
+      controller = CallController(api, FakeRoom.new, FakeBackground());
+      await tester.pumpWidget(CallApp(controller));
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+
+      await tester.tap(find.text('คนที่ไว้ใจ'));
+      await tester.pump();
+      expect(find.text('กำลังโหลดรายชื่อ...'), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsNothing);
+
+      api.contactsReadError = Exception('offline');
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('อ่านรายชื่อไม่ได้'), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsNothing);
+    });
+
+    testWidgets('saving contact succeeds even when reloading contacts fails', (tester) async {
+      await openContacts(tester);
+      await tester.tap(find.text('เพิ่มคนที่ไว้ใจ'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'ชื่อ'), 'ลูกสาว');
+      await tester.enterText(find.widgetWithText(TextFormField, 'เบอร์โทรศัพท์'), '0812345678');
+      await tester.enterText(find.widgetWithText(TextFormField, 'ความสัมพันธ์'), 'ลูก');
+
+      api.contactsReadError = Exception('offline');
+      await tester.tap(find.text('บันทึก'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง'), findsNothing);
+      expect(api.contactList.single.name, 'ลูกสาว');
+    });
 
     testWidgets('shows empty state with add button', (tester) async {
       await openContacts(tester);
@@ -150,14 +197,14 @@ void main() {
       await tester.pump();
 
       expect(api.log, contains('reorderContacts c-2,c-1'));
-      expect(controller.homeContacts.map((c) => c.id), ['c-2', 'c-1']);
+      expect(controller.homeContacts?.map((c) => c.id), ['c-2', 'c-1']);
 
       final upButtons = find.byIcon(LucideIcons.arrowUp);
       await tester.tap(upButtons.last);
       await tester.pump();
 
       expect(api.log, contains('reorderContacts c-1,c-2'));
-      expect(controller.homeContacts.map((c) => c.id), ['c-1', 'c-2']);
+      expect(controller.homeContacts?.map((c) => c.id), ['c-1', 'c-2']);
     });
 
     for (final brightness in Brightness.values) {
@@ -188,5 +235,73 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('incoming call closes contact form and makes answer button hitTestable', (tester) async {
+      await openContacts(tester);
+      await tester.tap(find.text('เพิ่มคนที่ไว้ใจ'));
+      await tester.pumpAndSettle();
+      expect(find.text('บันทึก'), findsOneWidget);
+
+      api.calls = [ringing];
+      await controller.refresh();
+      await tester.pumpAndSettle();
+
+      expect(find.text('บันทึก'), findsNothing);
+      expect(find.text('รับสาย').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('รับสาย'));
+      await tester.pump();
+      expect(controller.phase, CallPhase.talking);
+    });
+
+    testWidgets('incoming call closes delete confirmation popup and makes answer button hitTestable', (
+      tester,
+    ) async {
+      const mom = Contact(id: 'c-1', name: 'แม่', relationship: 'มารดา', phone: '+66812345678', priority: 1);
+      await openContacts(tester, initial: [mom]);
+      await tester.tap(find.text('แม่'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ลบรายชื่อ'));
+      await tester.pumpAndSettle();
+      expect(find.text('ลบรายชื่อนี้ไหม'), findsOneWidget);
+
+      api.calls = [ringing];
+      await controller.refresh();
+      await tester.pumpAndSettle();
+
+      expect(find.text('ลบรายชื่อนี้ไหม'), findsNothing);
+      expect(find.text('รับสาย').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('รับสาย'));
+      await tester.pump();
+      expect(controller.phase, CallPhase.talking);
+    });
+
+    testWidgets('incoming call while saving contact does not pop incoming screen when save completes', (
+      tester,
+    ) async {
+      await openContacts(tester);
+      await tester.tap(find.text('เพิ่มคนที่ไว้ใจ'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'ชื่อ'), 'ลูกสาว');
+      await tester.enterText(find.widgetWithText(TextFormField, 'เบอร์โทรศัพท์'), '0812345678');
+      await tester.enterText(find.widgetWithText(TextFormField, 'ความสัมพันธ์'), 'ลูก');
+
+      api.contactGate = Completer();
+      await tester.tap(find.text('บันทึก'));
+      await tester.pump();
+
+      api.calls = [ringing];
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text('รับสาย').hitTestable(), findsOneWidget);
+
+      api.contactGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('รับสาย').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('รับสาย'));
+      await tester.pump();
+      expect(controller.phase, CallPhase.talking);
+    });
   });
 }

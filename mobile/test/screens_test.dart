@@ -343,8 +343,18 @@ void main() {
     });
 
     testWidgets('shows priority 1 contact or empty message', (tester) async {
-      api.contactList = [];
       await show(tester);
+      expect(find.text('กำลังโหลดรายชื่อ...'), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsNothing);
+
+      api.contactsReadError = Exception('offline');
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('อ่านรายชื่อไม่ได้'), findsOneWidget);
+      expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsNothing);
+
+      api.contactsReadError = null;
+      api.contactList = [];
       await controller.refresh();
       await tester.pump();
       expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);
@@ -463,4 +473,90 @@ void main() {
       }
     });
   }
+
+  testWidgets(
+    'home screen shows ended notice even when call arrived on contacts tab, and clears on new call',
+    (tester) async {
+      final rooms = <FakeRoom>[];
+      controller = CallController(
+        api,
+        (cb) {
+          final r = FakeRoom(cb);
+          rooms.add(r);
+          return r;
+        },
+        FakeBackground(),
+        dialer: dialer,
+      );
+      await tester.pumpWidget(CallApp(controller));
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+
+      await controller.refresh();
+      await tester.pump();
+      await tester.tap(find.text('คนที่ไว้ใจ'));
+      await tester.pump();
+
+      api.calls = [ringing];
+      await controller.refresh();
+      await tester.pump();
+      await tester.tap(find.text('รับสาย'));
+      await tester.pump();
+
+      rooms.last.callbacks.onReconnecting(true);
+      api.calls = [];
+      await controller.refresh();
+      await tester.pump();
+
+      expect(find.text('สายนี้จบแล้ว'), findsOneWidget);
+      expect(find.text('ไม่มีใครได้ยินคุณแล้ว'), findsOneWidget);
+
+      api.calls = [const Call(id: 'call-2', callerPhone: '02-XXX-XXXX', active: false)];
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('สายนี้จบแล้ว'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'home screen shows lost notice even when call arrived on settings tab, and clears on new call',
+    (tester) async {
+      final rooms = <FakeRoom>[];
+      controller = CallController(
+        api,
+        (cb) {
+          final r = FakeRoom(cb);
+          rooms.add(r);
+          return r;
+        },
+        FakeBackground(),
+        dialer: dialer,
+        retryDelay: Duration.zero,
+      );
+      await tester.pumpWidget(CallApp(controller));
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+
+      await controller.refresh();
+      await tester.pump();
+      await tester.tap(find.text('ตั้งค่า'));
+      await tester.pump();
+
+      api.calls = [ringing];
+      await controller.refresh();
+      await tester.pump();
+      await tester.tap(find.text('รับสาย'));
+      await tester.pump();
+
+      api.answerError = Exception('offline');
+      rooms.last.callbacks.onDisconnected(replaced: false);
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('สายหลุด'), findsOneWidget);
+      expect(find.text('เชื่อมต่อใหม่ไม่สำเร็จ'), findsOneWidget);
+
+      api.calls = [const Call(id: 'call-2', callerPhone: '02-XXX-XXXX', active: false)];
+      await controller.refresh();
+      await tester.pump();
+      expect(find.text('สายหลุด'), findsNothing);
+    },
+  );
 }

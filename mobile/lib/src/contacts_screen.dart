@@ -9,11 +9,9 @@ import 'theme.dart';
 /// Returns null if the format is invalid.
 String? toThaiE164(String input) {
   final cleaned = input.replaceAll(RegExp(r'[\s\-]'), '');
-  if (RegExp(r'^0[0-9]{8,9}$').hasMatch(cleaned)) {
-    return '+66${cleaned.substring(1)}';
-  }
-  if (RegExp(r'^\+66[0-9]{8,9}$').hasMatch(cleaned)) {
-    return cleaned;
+  final e164 = cleaned.startsWith('0') ? '+66${cleaned.substring(1)}' : cleaned;
+  if (RegExp(r'^\+66(?:[689][0-9]{8}|[123457][0-9]{7,8})$').hasMatch(e164)) {
+    return e164;
   }
   return null;
 }
@@ -35,7 +33,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   bool _reordering = false;
 
   List<Contact> get _sorted =>
-      [...widget.controller.homeContacts]..sort((a, b) => a.priority.compareTo(b.priority));
+      [...?widget.controller.homeContacts]..sort((a, b) => a.priority.compareTo(b.priority));
 
   Future<void> _move(int index, int delta) async {
     final list = _sorted;
@@ -112,7 +110,52 @@ class _ContactsScreenState extends State<ContactsScreen> {
                               ],
                             ),
                           ),
-                        if (items.isEmpty)
+                        if (widget.controller.homeContactsError)
+                          Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              border: Border.all(color: colors.border),
+                              borderRadius: BorderRadius.circular(22),
+                            ),
+                            child: Column(
+                              spacing: 10,
+                              children: [
+                                Icon(LucideIcons.circleAlert, size: 40, color: colors.critical),
+                                Text(
+                                  'อ่านรายชื่อไม่ได้',
+                                  textAlign: TextAlign.center,
+                                  style: text.titleLarge!.copyWith(color: colors.critical),
+                                ),
+                                Text(
+                                  'กรุณารอสักครู่หรือตรวจสอบการเชื่อมต่อ',
+                                  textAlign: TextAlign.center,
+                                  style: text.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (widget.controller.homeContacts == null)
+                          Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              border: Border.all(color: colors.border),
+                              borderRadius: BorderRadius.circular(22),
+                            ),
+                            child: Column(
+                              spacing: 10,
+                              children: [
+                                Icon(LucideIcons.loader, size: 40, color: colors.action),
+                                Text(
+                                  'กำลังโหลดรายชื่อ...',
+                                  textAlign: TextAlign.center,
+                                  style: text.titleLarge,
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (items.isEmpty)
                           Container(
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
@@ -313,7 +356,11 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
           phone: e164,
         );
       }
-      if (mounted) Navigator.of(context).pop();
+      if (mounted &&
+          widget.controller.phase == CallPhase.idle &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.of(context).pop();
+      }
     } on ContactConflict {
       if (mounted) setState(() => _submitError = 'เบอร์นี้มีอยู่ในรายชื่อแล้ว กรุณาใช้เบอร์อื่น');
     } on ContactInvalid {
@@ -349,14 +396,23 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true ||
+        !mounted ||
+        widget.controller.phase != CallPhase.idle ||
+        !(ModalRoute.of(context)?.isCurrent ?? false)) {
+      return;
+    }
     setState(() {
       _saving = true;
       _submitError = null;
     });
     try {
       await widget.controller.deleteContact(target.id);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted &&
+          widget.controller.phase == CallPhase.idle &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.of(context).pop();
+      }
     } on ContactNotFound {
       if (mounted) setState(() => _submitError = 'ไม่พบรายชื่อนี้แล้ว กรุณากลับไปหน้าคนที่ไว้ใจ');
     } catch (_) {

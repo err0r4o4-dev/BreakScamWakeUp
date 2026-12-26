@@ -22,11 +22,43 @@ class CallApp extends StatefulWidget {
 }
 
 class _CallAppState extends State<CallApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
   int _tabIndex = 0;
   ThemeMode _themeMode = ThemeMode.system;
 
   @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(CallApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (widget.controller.phase == CallPhase.idle) return;
+    if (_tabIndex != 0) setState(() => _tabIndex = 0);
+    final nav = _navigatorKey.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _navigatorKey,
     title: 'BreakScamWakeUp',
     theme: appTheme(Brightness.light),
     darkTheme: appTheme(Brightness.dark),
@@ -92,34 +124,6 @@ class _IdleShell extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Stands in for the home screen (B1) until Phase 5. It never claims protection is on.
-class WaitingScreen extends StatelessWidget {
-  const WaitingScreen(this.controller, {super.key});
-
-  final CallController controller;
-
-  @override
-  Widget build(BuildContext context) => _Page(
-    children: [
-      const _Avatar(LucideIcons.shieldOff),
-      const _Title('ยังไม่ได้เปิดการป้องกัน'),
-      controller.online
-          ? const _StatusCard(
-              icon: LucideIcons.phone,
-              title: 'รอสายทดสอบ',
-              detail: 'เปิดแอปค้างไว้เพื่อรับสาย',
-            )
-          : const _StatusCard(
-              icon: LucideIcons.wifiOff,
-              title: 'ตอนนี้รับสายไม่ได้',
-              detail: 'กำลังลองเชื่อมต่อใหม่',
-              warning: true,
-            ),
-      if (controller.notice case final notice?) _Notice(notice),
-    ],
-  );
 }
 
 /// C1 in docs/UI_DESIGN_BRIEF.md.
@@ -189,7 +193,7 @@ class _IncomingScreenState extends State<IncomingScreen> {
             title: 'AI ไม่ได้ฟังสายนี้',
             detail: 'เริ่มวิเคราะห์ได้หลังรับสาย',
           ),
-        if (controller.notice case final notice?) _Notice(notice),
+        if (controller.notice case final notice?) CallNoticeCard(notice),
       ],
     );
   }
@@ -585,8 +589,8 @@ class _ElapsedState extends State<_Elapsed> {
   }
 }
 
-class _Notice extends StatelessWidget {
-  const _Notice(this.notice);
+class CallNoticeCard extends StatelessWidget {
+  const CallNoticeCard(this.notice, {super.key});
 
   final CallNotice notice;
 

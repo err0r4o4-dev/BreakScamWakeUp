@@ -23,7 +23,9 @@ class FakeApi implements CallApi {
     status: ProtectionStatus.setupIncomplete,
     issues: ['forwarding_unverified', 'no_trusted_contact'],
   );
-  Object? protectionError, contactError;
+  Object? protectionError, contactError, contactsReadError;
+  Completer<void>? protectionGate, contactGate;
+  int protectionCalls = 0, contactsCalls = 0;
   List<Contact> contactList = [];
   Help helpState = const Help(id: 'help-1', status: HelpStatus.calling, contactId: 'c-1');
   Object? helpStartError, helpReadError;
@@ -75,12 +77,17 @@ class FakeApi implements CallApi {
 
   @override
   Future<Protection> protection() async {
+    protectionCalls++;
+    if (protectionGate case final gate?) await gate.future;
     if (protectionError case final e?) throw e;
     return protectionState;
   }
 
   @override
   Future<List<Contact>> contacts() async {
+    contactsCalls++;
+    if (contactGate case final gate?) await gate.future;
+    if (contactsReadError case final e?) throw e;
     if (contactError case final e?) throw e;
     return contactList;
   }
@@ -92,6 +99,7 @@ class FakeApi implements CallApi {
     required String phone,
   }) async {
     log.add('createContact $name');
+    await contactGate?.future;
     if (contactError case final e?) throw e;
     if (contactList.any((c) => c.phone == phone)) throw const ContactConflict();
     final created = Contact(
