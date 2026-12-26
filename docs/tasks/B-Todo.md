@@ -1,6 +1,6 @@
 # งาน B: เก็บงานคนที่ไว้ใจ, Authentication และเช็กโควตา
 
-ตำแหน่ง: Backend (Go) และ AI worker (Python เฉพาะ B13) | สถานะ: ว่าง | ผู้รับ: -
+ตำแหน่ง: Backend (Go) และ AI worker (Python เฉพาะ B13) | สถานะ: ดำเนินงาน | ผู้รับ: Parisorn27
 
 API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (PR #9 ถึง #12) เหลืองานด้านล่าง
 
