@@ -3,18 +3,11 @@ import 'package:breakscamwakeup/src/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _harness({
-  required Brightness brightness,
-  required Widget child,
-  double textScale = 1.0,
-}) {
+Widget _harness({required Brightness brightness, required Widget child, double textScale = 1.0}) {
   return MaterialApp(
     theme: appTheme(brightness),
     home: MediaQuery(
-      data: MediaQueryData(
-        size: const Size(320, 640),
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQueryData(size: const Size(320, 640), textScaler: TextScaler.linear(textScale)),
       child: child,
     ),
   );
@@ -53,9 +46,7 @@ void main() {
       _harness(
         brightness: Brightness.light,
         child: ScreenPage(
-          actions: [
-            PrimaryButton(label: 'ยืนยัน', loading: true, onPressed: () => primaryTaps++),
-          ],
+          actions: [PrimaryButton(label: 'ยืนยัน', loading: true, onPressed: () => primaryTaps++)],
           children: const [Text('กำลังโหลด')],
         ),
       ),
@@ -67,46 +58,42 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets(
-      'width 320 at 200% text scale ($brightness) has no overflow and meets guidelines',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 640);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets('width 320 at 200% text scale ($brightness) has no overflow and meets guidelines', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-        final handle = tester.ensureSemantics();
-        await tester.pumpWidget(
-          _harness(
-            brightness: brightness,
-            textScale: 2.0,
-            child: ScreenPage(
-              actions: [
-                PrimaryButton(label: 'ถัดไป', onPressed: () {}),
-                SecondaryButton(label: 'ย้อนกลับ', onPressed: () {}),
-                QuietTextButton(label: 'ทำทีหลัง', onPressed: () {}),
-              ],
-              children: List.generate(
-                10,
-                (i) => Text('ข้อความยาวเพื่อทดสอบการเลื่อน บรรทัดที่ ${i + 1}'),
-              ),
-            ),
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _harness(
+          brightness: brightness,
+          textScale: 2.0,
+          child: ScreenPage(
+            actions: [
+              PrimaryButton(label: 'ถัดไป', onPressed: () {}),
+              SecondaryButton(label: 'ย้อนกลับ', onPressed: () {}),
+              QuietTextButton(label: 'ทำทีหลัง', onPressed: () {}),
+            ],
+            children: List.generate(10, (i) => Text('ข้อความยาวเพื่อทดสอบการเลื่อน บรรทัดที่ ${i + 1}')),
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        expect(tester.takeException(), isNull);
+      expect(tester.takeException(), isNull);
 
-        // Primary button stays visible within the viewport.
-        final primaryRect = tester.getRect(find.byType(PrimaryButton));
-        expect(primaryRect.bottom, lessThanOrEqualTo(640));
-        expect(primaryRect.top, greaterThanOrEqualTo(0));
+      // Primary button stays visible within the viewport.
+      final primaryRect = tester.getRect(find.byType(PrimaryButton));
+      expect(primaryRect.bottom, lessThanOrEqualTo(640));
+      expect(primaryRect.top, greaterThanOrEqualTo(0));
 
-        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(textContrastGuideline));
-        handle.dispose();
-      },
-    );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
   }
 }

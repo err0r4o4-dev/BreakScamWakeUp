@@ -5,12 +5,7 @@ import 'theme.dart';
 /// Shared page frame that scrolls its content while keeping primary actions
 /// visible on screen and limiting content width to 600 on tablets.
 class ScreenPage extends StatelessWidget {
-  const ScreenPage({
-    super.key,
-    required this.children,
-    this.actions = const [],
-    this.appBar,
-  });
+  const ScreenPage({super.key, required this.children, this.actions = const [], this.appBar});
 
   final List<Widget> children;
   final List<Widget> actions;
@@ -92,10 +87,7 @@ class PrimaryButton extends StatelessWidget {
         child: SizedBox(
           width: 22,
           height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-            color: colors.onPrimary,
-          ),
+          child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.onPrimary),
         ),
       );
     }
@@ -107,23 +99,14 @@ class PrimaryButton extends StatelessWidget {
         label: labelWidget,
       );
     }
-    return FilledButton(
-      onPressed: effectiveOnPressed,
-      style: style,
-      child: labelWidget,
-    );
+    return FilledButton(onPressed: effectiveOnPressed, style: style, child: labelWidget);
   }
 }
 
 /// Secondary outlined button (height >= 56, corner radius 17).
 /// Uses [AppColors.textMuted] for the border until the `outline` token lands.
 class SecondaryButton extends StatelessWidget {
-  const SecondaryButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-  });
+  const SecondaryButton({super.key, required this.label, required this.onPressed, this.icon});
 
   final String label;
   final VoidCallback? onPressed;
@@ -152,22 +135,13 @@ class SecondaryButton extends StatelessWidget {
         label: labelWidget,
       );
     }
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: style,
-      child: labelWidget,
-    );
+    return OutlinedButton(onPressed: onPressed, style: style, child: labelWidget);
   }
 }
 
 /// Quiet text button for tertiary actions (height >= 56).
 class QuietTextButton extends StatelessWidget {
-  const QuietTextButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-  });
+  const QuietTextButton({super.key, required this.label, required this.onPressed, this.icon});
 
   final String label;
   final VoidCallback? onPressed;
@@ -195,10 +169,6 @@ class QuietTextButton extends StatelessWidget {
         label: labelWidget,
       );
     }
-    return TextButton(
-      onPressed: onPressed,
-      style: style,
-      child: labelWidget,
-    );
+    return TextButton(onPressed: onPressed, style: style, child: labelWidget);
   }
 }
