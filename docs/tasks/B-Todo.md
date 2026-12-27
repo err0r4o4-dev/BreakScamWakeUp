@@ -136,9 +136,10 @@ API ของ `/v1/contacts` และ `GET /v1/protection` merge แล้ว (
 
 ตรวจในทุก pull request เฉพาะข้อที่เกี่ยวกับส่วนที่แก้:
 
-- [x] ใน `backend/`: `gofmt -l .` ไม่มีผลลัพธ์, `go vet ./...` และ `go test -count=1 ./...` ผ่าน
+- [x] คำสั่ง race ใน B8 ผ่าน
+- [] ใน `backend/`: `gofmt -l .` ไม่มีผลลัพธ์, `go vet ./...` และ `go test -count=1 ./...` ผ่าน
 - [x] คำสั่ง race ใน B8 ผ่าน
 - [ ] `go test -tags integration -count=1 ./integration/` ผ่าน (ต้องเปิด LiveKit ในเครื่อง ดู `backend/README.md`)
 - [ ] เมื่อแก้ `ai-worker/`: `uv run python -m unittest discover -s tests -t .` และ `uv run python -m unittest integration.test_call` ผ่าน
 - [ ] endpoint ใหม่ของ B11 ลองใน `/dev/docs` แล้วตรงกับ spec
-- [ ] pull request บอกว่าแก้อะไร รันอะไรแล้วได้ผลอย่างไร และข้อจำกัดที่เหลือ และมีคนรีวิวก่อน merge
+- [ ] pull request บอกว่าแก้อะไร รันอะไรแล้วได้ผลอย่างไร และข้อจำกัดที่เหลือ และมีคนรีวิวก่อน merge  
