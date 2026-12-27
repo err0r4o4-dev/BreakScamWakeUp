@@ -8,7 +8,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/after_call_screen.dart';
+import 'src/consent_screen.dart';
+import 'src/first_contact_screen.dart';
+import 'src/forwarding_screen.dart';
 import 'src/intro_screen.dart';
+import 'src/outage_screen.dart';
 import 'src/screen_parts.dart';
 import 'src/theme.dart';
 
@@ -147,26 +151,98 @@ class _DevMenuScreen extends StatelessWidget {
       builder: (context) =>
           IntroScreen(onFinish: () => Navigator.of(context).pop(), onSkip: () => Navigator.of(context).pop()),
     ),
-    const _ScreenEntry(
-      code: 'A4',
-      title: 'ความยินยอมและสิทธิ์ (PF4)',
-      subtitle: 'A4-01 ความยินยอม, A4-02 ถึง A4-04 สิทธิ์ (รอสร้าง)',
+    _ScreenEntry(
+      code: 'A4-01',
+      title: 'ความยินยอม (PF4)',
+      subtitle: 'ติ๊กยินยอม 3 ข้อแยกกัน',
+      builder: (context) => ConsentScreen(
+        onContinue: (choices) => _showCallback(
+          context,
+          'ยินยอม: ${choices.analyzeCalls}, ${choices.noAudioOrHistory}, ${choices.callerNotice}',
+        ),
+        onRequestMicrophone: () => _showCallback(context, 'ขอสิทธิ์ไมโครโฟน'),
+        onRequestNotifications: () => _showCallback(context, 'ขอสิทธิ์การแจ้งเตือน'),
+        onRequestContacts: () => _showCallback(context, 'ขอสิทธิ์รายชื่อ'),
+        onOpenSettings: () => _showCallback(context, 'เปิดตั้งค่าเครื่อง'),
+        onDoLater: () => Navigator.of(context).pop(),
+      ),
     ),
-    const _ScreenEntry(
+    _ScreenEntry(
+      code: 'A4-02',
+      title: 'สิทธิ์ไมโครโฟนถูกปฏิเสธ (PF4)',
+      subtitle: 'แสดงสถานะทั้ง 3 แบบ พร้อมปุ่มตั้งค่าเครื่อง',
+      builder: (context) => ConsentScreen(
+        initialStep: ConsentStep.permissions,
+        microphoneStatus: PermissionStatusView.denied,
+        notificationsStatus: PermissionStatusView.granted,
+        contactsStatus: PermissionStatusView.notGranted,
+        onContinue: (_) {},
+        onRequestMicrophone: () => _showCallback(context, 'ขอสิทธิ์ไมโครโฟน'),
+        onRequestNotifications: () => _showCallback(context, 'ขอสิทธิ์การแจ้งเตือน'),
+        onRequestContacts: () => _showCallback(context, 'ขอสิทธิ์รายชื่อ'),
+        onOpenSettings: () => _showCallback(context, 'เปิดตั้งค่าเครื่อง'),
+        onDoLater: () => Navigator.of(context).pop(),
+      ),
+    ),
+    _ScreenEntry(
       code: 'A5',
       title: 'ตั้งค่าโอนสาย (PF5)',
-      subtitle: '4 ขั้นตอนเลือกค่ายและทดสอบโอนสาย (รอสร้าง)',
+      subtitle: '4 ขั้นตอนเลือกค่ายและทดสอบโอนสาย',
+      builder: (context) => ForwardingScreen(
+        onCopyCode: (code) => _showCallback(context, 'คัดลอก $code'),
+        onOpenForwarding: (code) => _showCallback(context, 'เปิดการโอนสาย $code'),
+        onRunTest: () => _showCallback(context, 'เริ่มโทรทดสอบ'),
+        onFinish: () => Navigator.of(context).pop(),
+        onDoLater: () => Navigator.of(context).pop(),
+      ),
     ),
-    const _ScreenEntry(
-      code: 'F1',
+    _ScreenEntry(
+      code: 'F1-01',
+      title: 'ไม่มีอินเทอร์เน็ต (PF6)',
+      subtitle: 'หน้าเต็มจอพร้อมวิธีปิดการโอนสาย',
+      builder: (context) => OutageScreen(
+        kind: OutageKind.offline,
+        onRetry: () => _showCallback(context, 'ลองเชื่อมต่ออีกครั้ง'),
+        onCopyCancelCode: (code) => _showCallback(context, 'คัดลอก $code'),
+        onOpenCancelForwarding: (code) => _showCallback(context, 'ปิดการโอนสาย $code'),
+      ),
+    ),
+    _ScreenEntry(
+      code: 'F1-02',
       title: 'ระบบขัดข้อง (PF6)',
-      subtitle: 'F1-01 ไม่มีอินเทอร์เน็ต, F1-02 ระบบขัดข้อง (รอสร้าง)',
+      subtitle: 'หน้าเต็มจอพร้อมวิธีปิดการโอนสาย',
+      builder: (context) => OutageScreen(
+        kind: OutageKind.systemOutage,
+        retrying: true,
+        onRetry: () => _showCallback(context, 'ลองเชื่อมต่ออีกครั้ง'),
+        onCopyCancelCode: (code) => _showCallback(context, 'คัดลอก $code'),
+        onOpenCancelForwarding: (code) => _showCallback(context, 'ปิดการโอนสาย $code'),
+      ),
     ),
-    const _ScreenEntry(code: 'A1', title: 'Splash (PF7)', subtitle: 'โลโก้ ชื่อแอป และ tagline (รอสร้าง)'),
-    const _ScreenEntry(
-      code: 'A6',
+    _ScreenEntry(
+      code: 'A1',
+      title: 'Splash (PF7)',
+      subtitle: 'แสดงชื่อแอปและ tagline (รอไฟล์โลโก้จาก F15)',
+      builder: (_) => const SplashScreen(),
+    ),
+    _ScreenEntry(
+      code: 'A6-01',
       title: 'เพิ่มคนที่ไว้ใจคนแรก (PF8)',
-      subtitle: 'A6-01 ฟอร์มเพิ่มรายชื่อ, A6-02 เตือนก่อนข้าม (รอสร้าง)',
+      subtitle: 'ฟอร์มชื่อ เบอร์ และความสัมพันธ์',
+      builder: (context) => FirstContactScreen(
+        onSave: (draft) => _showCallback(context, 'บันทึก ${draft.name} (${draft.relation})'),
+        onSkip: () => Navigator.of(context).pop(),
+      ),
+    ),
+    _ScreenEntry(
+      code: 'A6-02',
+      title: 'เตือนก่อนข้าม (PF8)',
+      subtitle: 'ยังไม่มีคนที่ไว้ใจ',
+      builder: (context) => FirstContactScreen(
+        initialShowSkipWarning: true,
+        onSave: (draft) => _showCallback(context, 'บันทึก ${draft.name}'),
+        onSkip: () => Navigator.of(context).pop(),
+      ),
     ),
   ];
 
