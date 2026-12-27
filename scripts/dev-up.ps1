@@ -32,7 +32,8 @@ docker compose -f $compose up -d
 if ($LASTEXITCODE -ne 0) { throw 'เปิด LiveKit ไม่สำเร็จ ตรวจว่า Docker Desktop เปิดอยู่' }
 
 function Start-DevWindow([string]$Dir, [string]$Command) {
-    Start-Process pwsh -WorkingDirectory (Join-Path $root $Dir) -ArgumentList '-NoExit', '-Command', $Command
+    $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
+    Start-Process $shell -WorkingDirectory (Join-Path $root $Dir) -ArgumentList '-NoExit', '-Command', $Command
 }
 
 Start-DevWindow 'backend' 'go run ./cmd/api'
