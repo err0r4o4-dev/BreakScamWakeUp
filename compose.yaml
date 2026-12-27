@@ -41,6 +41,8 @@ services:
       DEV_USER_TOKEN: ${DEV_USER_TOKEN:?set DEV_USER_TOKEN}
       DEV_CONTACT_TOKEN: ${DEV_CONTACT_TOKEN:-}
       JWT_SECRET: ${JWT_SECRET:-}
+      DEV_LOGIN_PHONE: ${DEV_LOGIN_PHONE:-}
+      DEV_OTP_CODE: ${DEV_OTP_CODE:-}
       API_SPEC_PATH: /docs/openapi.yaml
     volumes:
       - ./docs:/docs:ro
