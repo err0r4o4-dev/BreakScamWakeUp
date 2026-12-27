@@ -120,4 +120,27 @@ void main() {
       handle.dispose();
     });
   }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('A1 Splash ($brightness) renders app name and tagline immediately without overflow', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_harness(brightness: brightness, textScale: 2.0, child: const SplashScreen()));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('BreakScamWakeUp'), findsOneWidget);
+      expect(find.text('Detect. Intervene. Protect.'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      handle.dispose();
+    });
+  }
 }

@@ -191,3 +191,49 @@ class _IntroScreenState extends State<IntroScreen> {
     );
   }
 }
+
+/// A1: Splash screen (PF7).
+///
+/// Renders immediately with no artificial delay. Accepts [logo] from outside
+/// so it reuses the logo asset added by F15 without duplicating logo files.
+class SplashScreen extends StatelessWidget {
+  const SplashScreen({super.key, this.logo});
+
+  final Widget? logo;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 48),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 16,
+                children: [
+                  logo ??
+                      CircleAvatar(
+                        radius: 48,
+                        backgroundColor: colors.info,
+                        child: Icon(LucideIcons.shield, size: 48, color: colors.action),
+                      ),
+                  Semantics(
+                    header: true,
+                    child: Text('BreakScamWakeUp', textAlign: TextAlign.center, style: text.headlineLarge),
+                  ),
+                  Text('Detect. Intervene. Protect.', textAlign: TextAlign.center, style: text.bodyMedium),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
