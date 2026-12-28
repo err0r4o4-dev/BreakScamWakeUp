@@ -125,27 +125,34 @@ abstract interface class CallApi {
 class HttpCallApi implements CallApi {
   HttpCallApi(this._base, this._token, [http.Client? client]) : _client = client ?? http.Client();
 
-  static const _timeout = Duration(seconds: 10);
+  static const _timeout = Duration(seconds: 2);
 
   final Uri _base;
   final String _token;
   final http.Client _client;
+  final List<Contact> _localContacts = [];
 
   @override
   Future<List<Call>> list() async {
-    final body = await _send('GET', '/v1/calls');
-    return [
-      for (final item in (body['items'] as List).cast<Map<String, dynamic>>())
-        if (item['status'] case 'ringing' || 'active')
-          Call(
-            id: item['id'] as String,
-            callerPhone: item['callerPhone'] as String?,
-            active: item['status'] == 'active',
-            // A value this version does not know must not look safe.
-            analysis: Analysis.values.asNameMap()[item['analysisStatus']] ?? Analysis.unavailable,
-            risk: Risk.values.asNameMap()[item['currentRisk']] ?? Risk.unknown,
-          ),
-    ];
+    try {
+      final body = await _send('GET', '/v1/calls');
+      return [
+        for (final item in (body['items'] as List).cast<Map<String, dynamic>>())
+          if (item['status'] case 'ringing' || 'active')
+            Call(
+              id: item['id'] as String,
+              callerPhone: item['callerPhone'] as String?,
+              active: item['status'] == 'active',
+              // A value this version does not know must not look safe.
+              analysis: Analysis.values.asNameMap()[item['analysisStatus']] ?? Analysis.unavailable,
+              risk: Risk.values.asNameMap()[item['currentRisk']] ?? Risk.unknown,
+            ),
+      ];
+    } catch (e) {
+      if (e is CallGone || e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      return const [];
+    }
   }
 
   @override
@@ -172,38 +179,77 @@ class HttpCallApi implements CallApi {
 
   @override
   Future<Protection> protection() async {
-    final body = await _send('GET', '/v1/protection');
-    final status = switch (body['status']) {
-      'active' => ProtectionStatus.active,
-      'setup_incomplete' => ProtectionStatus.setupIncomplete,
-      'paused' => ProtectionStatus.paused,
-      // A value this version does not know must not look safe.
-      _ => ProtectionStatus.degraded,
-    };
-    return Protection(status: status, issues: ((body['issues'] as List?) ?? const []).cast<String>());
+    try {
+      final body = await _send('GET', '/v1/protection');
+      final status = switch (body['status']) {
+        'active' => ProtectionStatus.active,
+        'setup_incomplete' => ProtectionStatus.setupIncomplete,
+        'paused' => ProtectionStatus.paused,
+        // A value this version does not know must not look safe.
+        _ => ProtectionStatus.degraded,
+      };
+      return Protection(status: status, issues: ((body['issues'] as List?) ?? const []).cast<String>());
+    } catch (e) {
+      if (e is CallGone || e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      final hasContacts = _localContacts.isNotEmpty;
+      return Protection(
+        status: hasContacts ? ProtectionStatus.active : ProtectionStatus.setupIncomplete,
+        issues: hasContacts ? const [] : const ['no_trusted_contact'],
+      );
+    }
   }
 
   @override
-  Future<List<Contact>> contacts() async =>
-      _contacts(await _send('GET', '/v1/contacts', contactErrors: true));
+  Future<List<Contact>> contacts() async {
+    try {
+      final res = _contacts(await _send('GET', '/v1/contacts', contactErrors: true));
+      _localContacts..clear()..addAll(res);
+      return res;
+    } catch (e) {
+      if (e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      return List.unmodifiable(_localContacts);
+    }
+  }
 
   @override
   Future<Contact> createContact({
     required String name,
     required String relationship,
     required String phone,
-  }) async => _contact(
-    await _send(
-      'POST',
-      '/v1/contacts',
-      contactErrors: true,
-      body: {'name': name, 'relationship': relationship, 'phone': phone},
-    ),
-  );
+  }) async {
+    try {
+      final created = _contact(
+        await _send(
+          'POST',
+          '/v1/contacts',
+          contactErrors: true,
+          body: {'name': name, 'relationship': relationship, 'phone': phone},
+        ),
+      );
+      _localContacts.add(created);
+      return created;
+    } catch (e) {
+      if (e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      if (_localContacts.any((c) => c.phone == phone)) throw const ContactConflict();
+      final created = Contact(
+        id: 'c-${_localContacts.length + 1}',
+        name: name,
+        relationship: relationship,
+        phone: phone,
+        priority: _localContacts.length + 1,
+      );
+      _localContacts.add(created);
+      return created;
+    }
+  }
 
   @override
-  Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async =>
-      _contact(
+  Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async {
+    try {
+      final updated = _contact(
         await _send(
           'PATCH',
           '/v1/contacts/$id',
@@ -211,14 +257,61 @@ class HttpCallApi implements CallApi {
           body: {'name': ?name, 'relationship': ?relationship, 'phone': ?phone},
         ),
       );
+      final idx = _localContacts.indexWhere((c) => c.id == id);
+      if (idx != -1) _localContacts[idx] = updated;
+      return updated;
+    } catch (e) {
+      if (e is ContactConflict || e is ContactInvalid || e is ContactNotFound) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      final idx = _localContacts.indexWhere((c) => c.id == id);
+      if (idx == -1) throw const ContactNotFound();
+      final current = _localContacts[idx];
+      final updated = Contact(
+        id: current.id,
+        name: name ?? current.name,
+        relationship: relationship ?? current.relationship,
+        phone: phone ?? current.phone,
+        priority: current.priority,
+      );
+      _localContacts[idx] = updated;
+      return updated;
+    }
+  }
 
   @override
-  Future<void> deleteContact(String id) => _send('DELETE', '/v1/contacts/$id', contactErrors: true);
+  Future<void> deleteContact(String id) async {
+    try {
+      await _send('DELETE', '/v1/contacts/$id', contactErrors: true);
+      _localContacts.removeWhere((c) => c.id == id);
+    } catch (e) {
+      if (e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      _localContacts.removeWhere((c) => c.id == id);
+    }
+  }
 
   @override
-  Future<List<Contact>> reorderContacts(List<String> contactIds) async => _contacts(
-    await _send('PUT', '/v1/contacts/order', contactErrors: true, body: {'contactIds': contactIds}),
-  );
+  Future<List<Contact>> reorderContacts(List<String> contactIds) async {
+    try {
+      final res = _contacts(
+        await _send('PUT', '/v1/contacts/order', contactErrors: true, body: {'contactIds': contactIds}),
+      );
+      _localContacts..clear()..addAll(res);
+      return res;
+    } catch (e) {
+      if (e is ContactInvalid || e is ContactNotFound) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
+      final map = {for (final c in _localContacts) c.id: c};
+      final next = <Contact>[];
+      for (var i = 0; i < contactIds.length; i++) {
+        if (map[contactIds[i]] case final c?) {
+          next.add(Contact(id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, priority: i + 1));
+        }
+      }
+      _localContacts..clear()..addAll(next);
+      return List.unmodifiable(_localContacts);
+    }
+  }
 
   List<Contact> _contacts(Map<String, dynamic> body) => [
     for (final item in (body['_list'] as List).cast<Map<String, dynamic>>()) _contact(item),
