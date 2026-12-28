@@ -42,10 +42,9 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # Runs only by hand or during deploy, so restarts never alter the schema.
+  # Runs only by hand or from deploy.sh, so restarts never alter the schema.
   migrate:
-    build: ${BACKEND_CONTEXT:-../../backend}
-    image: breakscamwakeup-api:local
+    image: ${BREAKSCAM_API_IMAGE:-ghcr.io/err0r4o4-dev/breakscamwakeup-api}:${BREAKSCAM_COMMIT:?set BREAKSCAM_COMMIT}
     profiles: [tools]
     command: ["/usr/local/bin/migrate", "up"]
     environment:
@@ -82,8 +81,7 @@ services:
     logging: *logging
 
   api:
-    build: ${BACKEND_CONTEXT:-../../backend}
-    image: breakscamwakeup-api:local
+    image: ${BREAKSCAM_API_IMAGE:-ghcr.io/err0r4o4-dev/breakscamwakeup-api}:${BREAKSCAM_COMMIT:?set BREAKSCAM_COMMIT}
     depends_on:
       postgres:
         condition: service_healthy
@@ -113,7 +111,7 @@ services:
       DEV_OTP_CODE: ${DEV_OTP_CODE:-}
       API_SPEC_PATH: /docs/openapi.yaml
     volumes:
-      - ${DOCS_DIR:-../../docs}:/docs:ro
+      - ${DOCS_DIR:-./docs}:/docs:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 10s

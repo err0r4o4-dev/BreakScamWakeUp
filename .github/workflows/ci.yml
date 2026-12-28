@@ -68,6 +68,38 @@ jobs:
           TEST_DATABASE_URL: postgres://breakscam:ci-test-password@127.0.0.1:5432/breakscam_test?sslmode=disable
           TEST_REDIS_URL: redis://127.0.0.1:6379/0
 
+  publish-dev-image:
+    # Publishes the development VM image only after backend checks pass on develop.
+    # main is reserved for future production and never triggers this job.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push backend image
+        env:
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${OWNER,,}/breakscamwakeup-api"
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${REPO}" \
+            --label "org.opencontainers.image.revision=${SHA}" \
+            -t "${image}:${SHA}" \
+            -t "${image}:develop" \
+            ./backend
+          docker push "${image}:${SHA}"
+          docker push "${image}:develop"
+
   ai-worker:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
