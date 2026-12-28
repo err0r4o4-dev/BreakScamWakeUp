@@ -18,6 +18,7 @@ String get _resolvedApiUrl {
   }
   return 'http://127.0.0.1:8080';
 }
+
 const _userToken = String.fromEnvironment('DEV_USER_TOKEN');
 
 void main() {
