@@ -37,6 +37,7 @@ type Config struct {
 	OTPCode   string
 	JWTSecret string
 	Store     Store
+	Limiter   Limiter
 	Now       func() time.Time
 }
 
@@ -59,6 +60,7 @@ type Service struct {
 	now         func() time.Time
 	store       Store
 	mem         *memoryStore
+	limiter     Limiter
 	otpPhoneLim *rateLimiter
 	otpIPLim    *rateLimiter
 	verPhoneLim *rateLimiter
@@ -87,11 +89,22 @@ func New(cfg Config) *Service {
 		now:         now,
 		store:       st,
 		mem:         mem,
+		limiter:     cfg.Limiter,
 		otpPhoneLim: newRateLimiter(RateLimitWindow, MaxOTPPerPhone, now),
 		otpIPLim:    newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
 		verPhoneLim: newRateLimiter(RateLimitWindow, MaxVerifyPerPhone, now),
 		verIPLim:    newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
 	}
+}
+
+func (s *Service) allowLimit(ctx context.Context, bucket, key string, limit int, local *rateLimiter) (bool, error) {
+	if key == "" {
+		return true, nil
+	}
+	if s.limiter != nil {
+		return s.limiter.Allow(ctx, bucket, key, limit, RateLimitWindow)
+	}
+	return local.allow(key), nil
 }
 
 // RequestOTP creates a 5-minute OTP challenge. It responds identically for any phone number.
@@ -101,7 +114,18 @@ func (s *Service) RequestOTP(ctx context.Context, phone string, ip ...string) (C
 		clientIP = ip[0]
 	}
 	phoneHash := hashPhoneKey(phone)
-	if !s.otpIPLim.allow(clientIP) || !s.otpPhoneLim.allow(phoneHash) {
+	ipOK, err := s.allowLimit(ctx, "otp_ip", clientIP, MaxAuthPerIP, s.otpIPLim)
+	if err != nil {
+		return Challenge{}, err
+	}
+	if !ipOK {
+		return Challenge{}, ErrRateLimited
+	}
+	phoneOK, err := s.allowLimit(ctx, "otp_phone", phoneHash, MaxOTPPerPhone, s.otpPhoneLim)
+	if err != nil {
+		return Challenge{}, err
+	}
+	if !phoneOK {
 		return Challenge{}, ErrRateLimited
 	}
 
@@ -125,7 +149,11 @@ func (s *Service) VerifyOTP(ctx context.Context, challengeID uuid.UUID, code str
 	if len(ip) > 0 {
 		clientIP = ip[0]
 	}
-	if !s.verIPLim.allow(clientIP) {
+	ipOK, err := s.allowLimit(ctx, "verify_ip", clientIP, MaxAuthPerIP, s.verIPLim)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if !ipOK {
 		return Tokens{}, ErrRateLimited
 	}
 
@@ -133,8 +161,14 @@ func (s *Service) VerifyOTP(ctx context.Context, challengeID uuid.UUID, code str
 	if err != nil {
 		return Tokens{}, err
 	}
-	if ok && !s.verPhoneLim.allow(phoneHash) {
-		return Tokens{}, ErrRateLimited
+	if ok {
+		phoneOK, err := s.allowLimit(ctx, "verify_phone", phoneHash, MaxVerifyPerPhone, s.verPhoneLim)
+		if err != nil {
+			return Tokens{}, err
+		}
+		if !phoneOK {
+			return Tokens{}, ErrRateLimited
+		}
 	}
 
 	now := s.now()

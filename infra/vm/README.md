@@ -5,6 +5,7 @@
 ## โครงสร้าง
 
 - `postgres`: `postgres:18.7-alpine` อยู่ในเครือข่าย `data` (`internal: true`) ไม่เปิดพอร์ตออก host, เก็บข้อมูลใน volume `/var/lib/postgresql`
+- `redis`: `redis:7.4-alpine` อยู่ในเครือข่าย `data` (`internal: true`) ไม่เปิดพอร์ตออก host, ปิดการเขียนลงดิสก์ (`--save "" --appendonly no`) ใช้เฉพาะ rate limit แบบ sliding window และ `/readyz`
 - `migrate`: รันแยกผ่าน `--profile tools` ตอน deploy เท่านั้น เพื่อไม่ให้การ restart แก้ schema เอง
 - `livekit`: รันภายในเครือข่าย `web` เพื่อให้ `/readyz` ผ่าน (WebRTC media ไม่ผ่าน Cloudflare Tunnel)
 - `api`: เปิดเฉพาะ `127.0.0.1:8300:8080` เพื่อรับทราฟฟิกจาก `cloudflared` และตั้ง `TRUST_CLOUDFLARE_PROXY=true`

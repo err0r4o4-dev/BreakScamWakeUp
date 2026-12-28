@@ -89,10 +89,13 @@ func run(log *slog.Logger) error {
 	databaseURL := os.Getenv("DATABASE_URL")
 	phoneEncRaw := os.Getenv("PHONE_ENC_KEY")
 	phoneHashRaw := os.Getenv("PHONE_HASH_KEY")
+	redisURL := os.Getenv("REDIS_URL")
 
 	var (
 		pgStore          *store.PostgresStore
+		redisStore       *store.RedisStore
 		authStore        auth.Store
+		authLimiter      auth.Limiter
 		devUserID        uuid.UUID
 		requireCallOwner bool
 	)
@@ -141,6 +144,17 @@ func run(log *slog.Logger) error {
 		log.Warn("using in-memory store: DATABASE_URL is not set; data will be lost on restart")
 	}
 
+	if redisURL != "" {
+		redisCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		redisStore, err = store.OpenRedis(redisCtx, redisURL)
+		cancel()
+		if err != nil {
+			return err
+		}
+		defer redisStore.Close()
+		authLimiter = redisStore
+	}
+
 	var authService *auth.Service
 	if len(loginPhones) > 0 && otpCode != "" && jwtSecret != "" {
 		authService = auth.New(auth.Config{
@@ -148,6 +162,7 @@ func run(log *slog.Logger) error {
 			OTPCode:   otpCode,
 			JWTSecret: jwtSecret,
 			Store:     authStore,
+			Limiter:   authLimiter,
 		})
 	}
 
@@ -169,6 +184,11 @@ func run(log *slog.Logger) error {
 	ready := func(ctx context.Context) error {
 		if pgStore != nil {
 			if err := pgStore.Ready(ctx); err != nil {
+				return err
+			}
+		}
+		if redisStore != nil {
+			if err := redisStore.Ready(ctx); err != nil {
 				return err
 			}
 		}
@@ -199,7 +219,7 @@ func run(log *slog.Logger) error {
 	go sweep(ctx, service, pgStore, authService, log)
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
-	log.Info("listening", "addr", server.Addr, "storage", storageName(pgStore))
+	log.Info("listening", "addr", server.Addr, "storage", storageName(pgStore), "cache", cacheName(redisStore))
 	if host, _, err := net.SplitHostPort(server.Addr); err == nil && !net.ParseIP(host).IsLoopback() {
 		log.Warn("reachable from other devices without encryption: use synthetic calls on a trusted network only")
 	}
@@ -245,6 +265,13 @@ func parseOptionalBool(name, raw string) (bool, error) {
 func storageName(pg *store.PostgresStore) string {
 	if pg != nil {
 		return "postgres"
+	}
+	return "memory"
+}
+
+func cacheName(r *store.RedisStore) string {
+	if r != nil {
+		return "redis"
 	}
 	return "memory"
 }

@@ -11,6 +11,7 @@ require (
 	github.com/livekit/server-sdk-go/v2 v2.20.1
 	github.com/pion/webrtc/v4 v4.2.26
 	github.com/pressly/goose/v3 v3.30.2
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/twitchtv/twirp v8.1.3+incompatible
 	go.yaml.in/yaml/v3 v3.0.6
 	google.golang.org/protobuf v1.36.12

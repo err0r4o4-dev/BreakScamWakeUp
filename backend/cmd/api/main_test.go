@@ -117,6 +117,12 @@ func TestValidatesDevAuthAndDatabaseEnvWithoutLeaking(t *testing.T) {
 			wantInErr: "TRUST_CLOUDFLARE_PROXY",
 			noLeak:    []string{"yes"},
 		},
+		{
+			name:      "bad REDIS_URL",
+			env:       map[string]string{"REDIS_URL": "badscheme://:supersecretredispass@localhost:6379"},
+			wantInErr: "REDIS_URL",
+			noLeak:    []string{"supersecretredispass"},
+		},
 	}
 
 	for _, tc := range cases {
@@ -132,6 +138,7 @@ func TestValidatesDevAuthAndDatabaseEnvWithoutLeaking(t *testing.T) {
 			t.Setenv("DATABASE_URL", "")
 			t.Setenv("PHONE_ENC_KEY", "")
 			t.Setenv("PHONE_HASH_KEY", "")
+			t.Setenv("REDIS_URL", "")
 			t.Setenv("TRUST_CLOUDFLARE_PROXY", "")
 			t.Setenv("HTTP_ADDR", "invalid")
 			for k, v := range tc.env {

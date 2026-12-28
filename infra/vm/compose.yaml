@@ -1,5 +1,5 @@
 # Team dev/staging stack for VM behind Cloudflare Tunnel (synthetic data only).
-# PostgreSQL never publishes a port. The API binds only to 127.0.0.1 so traffic arrives via cloudflared.
+# PostgreSQL and Redis never publish a port. The API binds only to 127.0.0.1 so traffic arrives via cloudflared.
 name: breakscamwakeup-dev
 
 x-logging: &logging
@@ -12,8 +12,8 @@ services:
   postgres:
     image: postgres:18.7-alpine
     environment:
-      POSTGRES_USER: breakscam
-      POSTGRES_DB: breakscam
+      POSTGRES_USER: ${POSTGRES_USER:-breakscam}
+      POSTGRES_DB: ${POSTGRES_DB:-breakscam}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -24,6 +24,21 @@ services:
       timeout: 3s
       retries: 12
     mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save \"\" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 128m
     restart: unless-stopped
     logging: *logging
 
@@ -72,6 +87,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       livekit:
         condition: service_started
     ports:
@@ -83,6 +100,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       PHONE_ENC_KEY: ${PHONE_ENC_KEY:?set PHONE_ENC_KEY}
       PHONE_HASH_KEY: ${PHONE_HASH_KEY:?set PHONE_HASH_KEY}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL}
       TRUST_CLOUDFLARE_PROXY: "true"
       LIVEKIT_URL: http://livekit:7880
       LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://127.0.0.1:7880}

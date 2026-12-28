@@ -39,6 +39,8 @@ go run ./cmd/api
 | `DATABASE_URL` | Connection string ของ PostgreSQL 18 (บังคับใน `compose.yaml` ถ้าไม่ตั้งตอนรันตรงจะใช้หน่วยความจำ) |
 | `PHONE_ENC_KEY` | คีย์เข้ารหัสเบอร์โทร AES-256-GCM ยาว 32 byte (64 ตัวอักษรฐานสิบหก) บังคับเมื่อตั้ง `DATABASE_URL` |
 | `PHONE_HASH_KEY` | คีย์ HMAC-SHA-256 สำหรับค้นหาเบอร์โทร ยาว 32 byte (64 ตัวอักษรฐานสิบหก) ต้องต่างจาก `PHONE_ENC_KEY` บังคับเมื่อตั้ง `DATABASE_URL` |
+| `REDIS_PASSWORD` | รหัสผ่าน Redis ใน `compose.yaml` (บังคับเมื่อใช้ Compose) |
+| `REDIS_URL` | Connection string ของ Redis สำหรับ rate limit แบบ sliding window และ `/readyz` (บังคับใน `compose.yaml` ถ้าไม่ตั้งตอนรันตรงจะใช้หน่วยความจำ) |
 | `TRUST_CLOUDFLARE_PROXY` | ค่าเริ่มต้น `false` ตั้งเป็น `true` เฉพาะเมื่อรันหลัง `cloudflared` บนเครื่องเดียวกัน เพื่ออ่าน `CF-Connecting-IP` เฉพาะคำขอจาก loopback |
 
 ### Migration ฐานข้อมูล

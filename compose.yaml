@@ -17,6 +17,19 @@ services:
       timeout: 3s
       retries: 12
 
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save \"\" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   migrate:
     build: ./backend
     command: ["/usr/local/bin/migrate", "up"]
@@ -57,6 +70,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
       livekit:
         condition: service_started
     ports:
@@ -67,6 +82,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       PHONE_ENC_KEY: ${PHONE_ENC_KEY:?set PHONE_ENC_KEY}
       PHONE_HASH_KEY: ${PHONE_HASH_KEY:?set PHONE_HASH_KEY}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL}
       TRUST_CLOUDFLARE_PROXY: ${TRUST_CLOUDFLARE_PROXY:-}
       LIVEKIT_URL: http://livekit:7880
       LIVEKIT_PUBLIC_URL: ws://127.0.0.1:7880
