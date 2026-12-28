@@ -1,6 +1,6 @@
 # Database Design
 
-> ใช้ PostgreSQL 18 สำหรับบัญชี, session และคนที่ไว้ใจ ([ADR-0006](adr/0006-real-accounts.md)) ส่วนตารางอื่นยังเป็นฉบับร่าง และยังไม่มีตารางใดที่สร้างแล้ว
+> ฉบับร่าง เสนอใช้ PostgreSQL 18
 
 ## 1. หลักการ
 
@@ -18,7 +18,6 @@
 erDiagram
   users ||--o{ devices : has
   users ||--o{ sessions : has
-  sessions ||--o{ refresh_tokens : rotates
   users ||--o{ consents : gives
   users ||--o| phone_lines : owns
   users ||--|| protection_settings : has
@@ -41,9 +40,8 @@ erDiagram
 | ตาราง | คอลัมน์หลัก | กติกา |
 |---|---|---|
 | `users` | `phone_enc`, `phone_hash`, `display_name`, `status`, `updated_at` | `phone_hash` ไม่ซ้ำ; status: `active`, `deleting` |
-| `otp_challenges` | `phone_enc`, `phone_hash`, `provider_ref`, `attempts`, `expires_at`, `used_at` | ใช้ครั้งเดียว ลบหลังหมดอายุ 24 ชั่วโมง ไม่เก็บรหัส เพราะ Twilio Verify เป็นผู้ตรวจ |
-| `sessions` | `user_id`, `device_id`, `expires_at`, `revoked_at` | ลบเมื่อหมดอายุหรือถูกยกเลิก; `device_id` เป็น NULL จนกว่าจะมี API อุปกรณ์ |
-| `refresh_tokens` | `session_id`, `token_hash`, `used_at` | `token_hash` ไม่ซ้ำ; หมุน token ทุกครั้ง; ใช้ token ที่มี `used_at` ซ้ำให้ยกเลิก session; ลบพร้อม session |
+| `otp_challenges` | `phone_hash`, `code_hash`, `attempts`, `expires_at`, `used_at` | ใช้ครั้งเดียว ลบหลังหมดอายุ |
+| `sessions` | `user_id`, `device_id`, `refresh_hash`, `expires_at`, `revoked_at` | `refresh_hash` ไม่ซ้ำ; หมุน token ทุกครั้ง |
 | `devices` | `user_id`, `platform`, `push_token_enc`, `last_seen_at` | platform: `android`, `ios` |
 | `consents` | `user_id`, `purpose`, `version`, `granted_at`, `withdrawn_at` | เก็บประวัติ ไม่แก้ทับ |
 

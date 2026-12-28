@@ -29,8 +29,8 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 | AI worker | Python with LiveKit Agents | Confirmed |
 | Speech to text | Deepgram Nova-3 | Confirmed as starting default, untested with Thai audio |
 | Scam analysis | 9router combo `LLM-Model`, name set through configuration | Confirmed as development default; production provider not chosen |
-| Database | PostgreSQL 18 for accounts, sessions, and trusted contacts | Confirmed, not implemented |
-| SMS sign-in codes | Twilio Verify | Confirmed, not implemented |
+| Database | PostgreSQL 18 for accounts, sessions, and trusted contacts | Deferred (`docs/adr/0006-real-accounts.md`) |
+| SMS sign-in codes | Twilio Verify | Deferred, sign-in is simulated for now |
 | Cache | Redis | Proposed |
 
 - Do not implement a `Proposed` choice as final without user confirmation.
@@ -68,8 +68,8 @@ Create the directories marked planned when their phase starts.
 - In `compose.yaml`, use `${NAME:-}` for an optional variable and `${NAME:?set NAME}` for a required one. Never write a secret, phone number, or code there, including as a default after `:-`.
 - Validate a variable at startup. Name the variable in the error, and never print its value.
 - Do not rename or remove an existing variable, or make an optional one required, unless the user approves.
-- Do not add variables that simulate a user, phone number, or sign-in code. Use fakes in tests instead.
-- `DEV_USER_TOKEN` and `DEV_CONTACT_TOKEN` are temporary. Remove them as described in `docs/tasks/B-Todo.md`.
+- Use a made-up number for `DEV_LOGIN_PHONE` and a made-up code for `DEV_OTP_CODE`. Never use a real person's number.
+- The `DEV_*` variables are for development only. Do not remove them until the user restarts the deferred real sign-in work.
 
 ## Call Safety Rules
 

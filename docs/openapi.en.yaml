@@ -35,10 +35,9 @@
 
 # Operations
 "ขอรหัส 6 หลัก": "Request a 6-digit code"
-"ตอบเหมือนกันไม่ว่าเบอร์มีบัญชีหรือไม่ รับเฉพาะเบอร์ไทย และตอบ 503 เมื่อส่งรหัสไม่ได้": "The response is the same whether or not the number has an account. Only Thai numbers are accepted. Returns 503 when the code cannot be sent"
+"ตอบเหมือนกันไม่ว่าเบอร์มีบัญชีหรือไม่": "The response is the same whether or not the number has an account"
 "สำเร็จ": "Success"
 "ยืนยันรหัสและเข้าระบบ": "Verify the code and sign in"
-"ถ้าเบอร์ยังไม่มีบัญชี ระบบสร้างบัญชีให้": "An account is created if the number does not have one"
 "เปลี่ยน token": "Refresh the token"
 "ออกจากระบบ": "Sign out"
 "ดูบัญชี": "Get the account"
