@@ -24,19 +24,19 @@
 | 4 | F13 |
 | 5 | F11 และ F12 |
 
-- [ ] F9 แก้บั๊กที่กระทบการรับสาย (ทำก่อน)
-- [ ] F10 แก้บั๊กรายชื่อคนที่ไว้ใจ
+- [X] F9 แก้บั๊กที่กระทบการรับสาย (ทำก่อน)
+- [X] F10 แก้บั๊กรายชื่อคนที่ไว้ใจ
 - [ ] F11 ลองกับ backend จริง
 - [ ] F12 ส่งภาพหน้าจอให้ครบ
 - [ ] F13 หน้าเข้าสู่ระบบ ต่อกับ API Auth (ทำก่อน F11)
-- [ ] F14 เปลี่ยนฟอนต์ไทยเป็น Noto Sans Thai (ทำก่อน F15)
-- [ ] F15 แก้ UI/UX ตามผลตรวจ (ทำก่อน F13 เพราะหน้าเข้าสู่ระบบใช้ช่องกรอกและปุ่มแบบเดียวกัน)
+- [X] F14 เปลี่ยนฟอนต์ไทยเป็น Noto Sans Thai (ทำก่อน F15)
+- [X] F15 แก้ UI/UX ตามผลตรวจ (ทำก่อน F13 เพราะหน้าเข้าสู่ระบบใช้ช่องกรอกและปุ่มแบบเดียวกัน)
 
 ## ก่อนเริ่ม
 
-- [ ] แยก branch จาก `develop` ล่าสุด
-- [ ] อ่าน [AGENTS.md](../../AGENTS.md), [mobile/README.md](../../mobile/README.md) และ [docs/DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md)
-- [ ] อ่าน `refresh()`, `_loadHome()` และ `_finish()` ใน `mobile/lib/src/call_controller.dart` และ `CallApp` ใน `mobile/lib/src/screens.dart`
+- [X] แยก branch จาก `develop` ล่าสุด
+- [X] อ่าน [AGENTS.md](../../AGENTS.md), [mobile/README.md](../../mobile/README.md) และ [docs/DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md)
+- [X] อ่าน `refresh()`, `_loadHome()` และ `_finish()` ใน `mobile/lib/src/call_controller.dart` และ `CallApp` ใน `mobile/lib/src/screens.dart`
 
 ## F9 แก้บั๊กที่กระทบการรับสาย
 
