@@ -47,11 +47,15 @@ class Contact {
 /// Protection.status in docs/openapi.yaml.
 enum ProtectionStatus { active, setupIncomplete, paused, degraded }
 
+/// Protection.mode in docs/openapi.yaml.
+enum ProtectionMode { automatic, manual }
+
 class Protection {
-  const Protection({required this.status, this.issues = const []});
+  const Protection({required this.status, this.issues = const [], this.mode});
 
   final ProtectionStatus status;
   final List<String> issues;
+  final ProtectionMode? mode;
 }
 
 /// InterventionStatus in docs/openapi.yaml. Only the user starts help, so there is no countdown.
@@ -123,12 +127,23 @@ abstract interface class CallApi {
 }
 
 class HttpCallApi implements CallApi {
-  HttpCallApi(this._base, this._token, [http.Client? client]) : _client = client ?? http.Client();
+  HttpCallApi(this._base, String token, [http.Client? client])
+    : _tokenProvider = (() => token),
+      _onUnauthorized = null,
+      _client = client ?? http.Client();
+
+  HttpCallApi.withSession(
+    this._base, {
+    required this._tokenProvider,
+    this._onUnauthorized,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
 
   static const _timeout = Duration(seconds: 2);
 
   final Uri _base;
-  final String _token;
+  final String? Function() _tokenProvider;
+  final Future<bool> Function()? _onUnauthorized;
   final http.Client _client;
   final List<Contact> _localContacts = [];
 
@@ -188,7 +203,16 @@ class HttpCallApi implements CallApi {
         // A value this version does not know must not look safe.
         _ => ProtectionStatus.degraded,
       };
-      return Protection(status: status, issues: ((body['issues'] as List?) ?? const []).cast<String>());
+      final mode = switch (body['mode']) {
+        'automatic' => ProtectionMode.automatic,
+        'manual' => ProtectionMode.manual,
+        _ => null,
+      };
+      return Protection(
+        status: status,
+        issues: ((body['issues'] as List?) ?? const []).cast<String>(),
+        mode: mode,
+      );
     } catch (e) {
       if (e is CallGone || e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
       if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
@@ -196,9 +220,12 @@ class HttpCallApi implements CallApi {
       return Protection(
         status: hasContacts ? ProtectionStatus.active : ProtectionStatus.setupIncomplete,
         issues: hasContacts ? const [] : const ['no_trusted_contact'],
+        mode: ProtectionMode.automatic,
       );
     }
   }
+
+  final List<Contact> _localContacts = [];
 
   @override
   Future<List<Contact>> contacts() async {
@@ -345,14 +372,23 @@ class HttpCallApi implements CallApi {
     String? key,
     Map<String, Object?>? body,
     bool contactErrors = false,
+    bool retried = false,
   }) async {
-    final request = http.Request(method, _base.resolve(path))..headers['Authorization'] = 'Bearer $_token';
+    final token = _tokenProvider();
+    final request = http.Request(method, _base.resolve(path));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (key != null) request.headers['Idempotency-Key'] = key;
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
     }
     final response = await _client.send(request).then(http.Response.fromStream).timeout(_timeout);
+    if (response.statusCode == 401 && !retried && _onUnauthorized != null) {
+      final refreshed = await _onUnauthorized();
+      if (refreshed) {
+        return _send(method, path, key: key, body: body, contactErrors: contactErrors, retried: true);
+      }
+    }
     return switch (response.statusCode) {
       200 || 201 || 202 => switch (jsonDecode(utf8.decode(response.bodyBytes))) {
         final Map<String, dynamic> map => map,

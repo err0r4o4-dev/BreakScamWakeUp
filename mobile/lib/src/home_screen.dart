@@ -14,26 +14,80 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final checked = controller.checked;
     final online = controller.online;
     final protection = controller.protection;
     final status = online ? protection?.status : null;
     final issues = protection?.issues ?? const <String>[];
-    final firstContact = controller.homeContacts.where((c) => c.priority == 1).firstOrNull;
+    final mode = online ? protection?.mode : null;
+    final contacts = controller.homeContacts;
+    final firstContact = contacts?.where((c) => c.priority == 1).firstOrNull ?? contacts?.firstOrNull;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
 
     return Scaffold(
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
               child: Column(
                 spacing: 16,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _ProtectionCard(status: status, issues: issues, onOpenContacts: onOpenContacts),
-                  if (!online) const _OfflineCard(),
-                  _FirstContactCard(contact: firstContact, onOpenContacts: onOpenContacts),
+                  Row(
+                    spacing: 10,
+                    children: [
+                      Image.asset(
+                        isDark ? 'assets/images/logo_dark.png' : 'assets/images/logo.png',
+                        width: 28,
+                        height: 32,
+                        semanticLabel: 'โลโก้ BreakScamWakeUp',
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text.rich(
+                            TextSpan(
+                              style: text.titleLarge!.copyWith(fontSize: 21, fontWeight: FontWeight.w600),
+                              children: [
+                                TextSpan(
+                                  text: 'BreakScam',
+                                  style: TextStyle(color: colors.text),
+                                ),
+                                TextSpan(
+                                  text: 'WakeUp',
+                                  style: TextStyle(color: colors.action),
+                                ),
+                              ],
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!checked)
+                    const _LoadingCard()
+                  else if (!online)
+                    const _ProtectionCard(status: null, issues: [], offline: true, onOpenContacts: null)
+                  else
+                    _ProtectionCard(
+                      status: status,
+                      issues: issues,
+                      offline: false,
+                      onOpenContacts: onOpenContacts,
+                    ),
+                  if (checked && online && mode != null) _ModeRow(mode: mode),
+                  _FirstContactCard(
+                    contact: firstContact,
+                    loading: (!checked || online) && contacts == null && !controller.homeContactsError,
+                    error: checked && (!online || controller.homeContactsError),
+                    onOpenContacts: onOpenContacts,
+                  ),
                 ],
               ),
             ),
@@ -44,76 +98,135 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+class _LoadingCard extends StatelessWidget {
+  const _LoadingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Column(
+          spacing: 12,
+          children: [
+            Icon(LucideIcons.loader, size: 40, color: colors.action),
+            Text(
+              'กำลังเชื่อมต่อ...',
+              textAlign: TextAlign.center,
+              style: text.headlineLarge!.copyWith(color: colors.text),
+            ),
+            Text('กำลังตรวจสอบสถานะการป้องกัน', textAlign: TextAlign.center, style: text.bodyMedium),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ProtectionCard extends StatelessWidget {
-  const _ProtectionCard({required this.status, required this.issues, required this.onOpenContacts});
+  const _ProtectionCard({
+    required this.status,
+    required this.issues,
+    required this.offline,
+    required this.onOpenContacts,
+  });
 
   final ProtectionStatus? status;
   final List<String> issues;
-  final VoidCallback onOpenContacts;
+  final bool offline;
+  final VoidCallback? onOpenContacts;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
 
-    final (icon, title, detail, fg, bg) = switch (status) {
-      ProtectionStatus.active => (
-        LucideIcons.shieldCheck,
-        'คุณได้รับการปกป้อง',
-        'ระบบกำลังช่วยดูแลสายเรียกเข้าของคุณ',
-        colors.safe,
-        colors.safeFill,
-      ),
-      ProtectionStatus.setupIncomplete => (
-        LucideIcons.shieldOff,
-        'ยังไม่ได้เปิดการป้องกัน',
-        'ตั้งค่าให้ครบก่อนเริ่มใช้งาน',
-        colors.medium,
-        colors.mediumFill,
-      ),
-      _ => (
-        LucideIcons.shieldAlert,
-        'ตอนนี้เราปกป้องคุณไม่ได้',
-        'กรุณารอสักครู่หรือตรวจสอบการเชื่อมต่อ',
-        colors.critical,
-        colors.criticalFill,
-      ),
-    };
+    final (icon, title, detail, fg, bg) = offline
+        ? (
+            LucideIcons.cloudOff,
+            'ตอนนี้เราปกป้องคุณไม่ได้',
+            'เชื่อมต่อไม่ได้ อาจพลาดสายเข้า',
+            colors.medium,
+            colors.mediumFill,
+          )
+        : switch (status) {
+            ProtectionStatus.active => (
+              LucideIcons.shieldCheck,
+              'คุณได้รับการปกป้อง',
+              'ระบบกำลังช่วยดูแลสายเรียกเข้าของคุณ',
+              colors.safe,
+              colors.safeFill,
+            ),
+            ProtectionStatus.setupIncomplete => (
+              LucideIcons.listChecks,
+              'ยังไม่ได้เปิดการป้องกัน',
+              'ตั้งค่าให้ครบก่อนเริ่มใช้งาน',
+              colors.medium,
+              colors.mediumFill,
+            ),
+            _ => (
+              LucideIcons.cloudOff,
+              'ตอนนี้เราปกป้องคุณไม่ได้',
+              'เชื่อมต่อไม่ได้ อาจพลาดสายเข้า',
+              colors.medium,
+              colors.mediumFill,
+            ),
+          };
 
     return Semantics(
       container: true,
+      liveRegion: offline,
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: bg,
           border: Border.all(color: colors.border),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(28),
         ),
         child: Column(
           spacing: 10,
           children: [
-            Icon(icon, size: 40, color: fg),
+            Icon(icon, size: 44, color: fg),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: text.headlineLarge!.copyWith(color: fg),
+              style: text.headlineLarge!.copyWith(color: colors.text),
             ),
-            Text(detail, textAlign: TextAlign.center, style: text.bodyLarge),
-            if (status == ProtectionStatus.setupIncomplete && issues.isNotEmpty) ...[
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: text.bodyLarge!.copyWith(color: colors.textMuted),
+            ),
+            if (!offline && status == ProtectionStatus.setupIncomplete && issues.isNotEmpty) ...[
               const SizedBox(height: 4),
               for (final issue in issues)
                 Text('• ${_issueLabel(issue)}', textAlign: TextAlign.center, style: text.bodyLarge),
-              if (issues.contains('no_trusted_contact'))
-                FilledButton.icon(
-                  onPressed: onOpenContacts,
-                  icon: const Icon(LucideIcons.userPlus, size: 20),
-                  label: const Text('เพิ่มคนที่ไว้ใจ'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(56),
-                    backgroundColor: colors.primary,
-                    foregroundColor: colors.onPrimary,
-                    textStyle: text.labelLarge,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              if (issues.contains('no_trusted_contact') && onOpenContacts != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: onOpenContacts,
+                      icon: const Icon(LucideIcons.userPlus, size: 20),
+                      label: const Text('เพิ่มคนที่ไว้ใจ'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(60),
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
+                        textStyle: text.labelLarge,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -134,81 +247,101 @@ class _ProtectionCard extends StatelessWidget {
   };
 }
 
-class _OfflineCard extends StatelessWidget {
-  const _OfflineCard();
+class _ModeRow extends StatelessWidget {
+  const _ModeRow({required this.mode});
+
+  final ProtectionMode mode;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.mediumFill,
-          border: Border.all(color: colors.border),
-          borderRadius: BorderRadius.circular(22),
+    final label = mode == ProtectionMode.automatic ? 'อัตโนมัติ' : 'เลือกเอง';
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: 8,
+      children: [
+        Icon(LucideIcons.shield, size: 18, color: colors.textMuted),
+        Flexible(
+          child: Text('รูปแบบการป้องกัน • $label', textAlign: TextAlign.center, style: text.bodyMedium),
         ),
-        child: Column(
-          spacing: 4,
-          children: [
-            Icon(LucideIcons.wifiOff, size: 24, color: colors.medium),
-            Text(
-              'ตอนนี้รับสายไม่ได้',
-              textAlign: TextAlign.center,
-              style: text.titleLarge!.copyWith(color: colors.medium),
-            ),
-            Text('กำลังลองเชื่อมต่อใหม่', textAlign: TextAlign.center, style: text.bodyLarge),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
 
 class _FirstContactCard extends StatelessWidget {
-  const _FirstContactCard({required this.contact, required this.onOpenContacts});
+  const _FirstContactCard({
+    required this.contact,
+    required this.loading,
+    required this.error,
+    required this.onOpenContacts,
+  });
 
   final Contact? contact;
+  final bool loading;
+  final bool error;
   final VoidCallback onOpenContacts;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.border),
+    final initial = switch (contact?.name.trim()) {
+      final n? when n.isNotEmpty => n.characters.first,
+      _ => null,
+    };
+
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: colors.border),
       ),
-      child: Column(
-        spacing: 8,
-        children: [
-          Icon(LucideIcons.users, size: 24, color: colors.action),
-          Text('คนที่จะโทรหาคนแรก', textAlign: TextAlign.center, style: text.titleLarge),
-          if (contact case final c?)
-            Text(
-              c.relationship.isEmpty ? c.name : '${c.name} (${c.relationship})',
-              textAlign: TextAlign.center,
-              style: text.bodyLarge,
-            )
-          else ...[
-            Text('ยังไม่มีคนที่ไว้ใจ', textAlign: TextAlign.center, style: text.bodyMedium),
-            TextButton(
-              onPressed: onOpenContacts,
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 56),
-                foregroundColor: colors.action,
-                textStyle: text.labelLarge,
+      child: InkWell(
+        onTap: onOpenContacts,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            spacing: 14,
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: error ? colors.criticalFill : colors.info,
+                foregroundColor: error ? colors.critical : colors.action,
+                child: initial != null && !error
+                    ? Text(initial, style: text.titleLarge!.copyWith(color: colors.action))
+                    : Icon(
+                        error ? LucideIcons.circleAlert : LucideIcons.users,
+                        size: 22,
+                        color: error ? colors.critical : colors.action,
+                      ),
               ),
-              child: const Text('ไปหน้าคนที่ไว้ใจ'),
-            ),
-          ],
-        ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text('คนที่จะโทรหาคนแรก', style: text.bodySmall!.copyWith(fontSize: 15)),
+                    if (contact case final c?)
+                      Text(
+                        c.relationship.isEmpty ? c.name : '${c.name} (${c.relationship})',
+                        style: text.titleMedium!.copyWith(color: colors.text),
+                      )
+                    else if (error)
+                      Text('อ่านรายชื่อไม่ได้', style: text.titleMedium!.copyWith(color: colors.critical))
+                    else if (loading)
+                      Text('กำลังโหลดรายชื่อ...', style: text.bodyMedium)
+                    else
+                      Text('ยังไม่มีคนที่ไว้ใจ', style: text.bodyMedium),
+                  ],
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 22, color: colors.textMuted),
+            ],
+          ),
+        ),
       ),
     );
   }

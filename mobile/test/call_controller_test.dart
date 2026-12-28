@@ -598,4 +598,27 @@ void main() {
       expect((c.warning, background.vibrating), (false, false));
     });
   });
+
+  test('createContact returns created contact even if reloading contacts fails', () async {
+    api.contactsReadError = Exception('offline');
+    final created = await c.createContact(name: 'แม่', relationship: 'มารดา', phone: '+66812345678');
+    expect(created.name, 'แม่');
+    expect(c.homeContactsError, isTrue);
+    expect(c.homeContacts, isNull);
+  });
+
+  test('homeContacts distinguishes loading, read error, and empty', () async {
+    expect(c.homeContacts, isNull);
+    expect(c.homeContactsError, isFalse);
+
+    api.contactsReadError = Exception('offline');
+    await c.refresh();
+    expect(c.homeContacts, isNull);
+    expect(c.homeContactsError, isTrue);
+
+    api.contactsReadError = null;
+    await c.refresh();
+    expect(c.homeContacts, isEmpty);
+    expect(c.homeContactsError, isFalse);
+  });
 }

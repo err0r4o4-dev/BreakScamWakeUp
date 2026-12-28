@@ -39,6 +39,9 @@ class CallController extends ChangeNotifier {
 
   /// True only after the latest check reached the backend.
   bool online = false;
+
+  /// True after at least one connection attempt has finished.
+  bool checked = false;
   bool weak = false, muted = false, speaker = false;
   DateTime? talkingSince;
 
@@ -55,8 +58,11 @@ class CallController extends ChangeNotifier {
   /// Latest protection status from GET /v1/protection. Null when unreadable or not fetched yet.
   Protection? protection;
 
-  /// Trusted contacts shown on the home screen while idle.
-  List<Contact> homeContacts = const [];
+  /// Trusted contacts shown on the home screen while idle. Null when unreadable or not fetched yet.
+  List<Contact>? homeContacts;
+
+  /// True when the latest attempt to read contacts failed.
+  bool homeContactsError = false;
 
   /// The request for help, from the moment the user leaves the caller. Null while the backend has not answered.
   Help? help;
@@ -76,13 +82,31 @@ class CallController extends ChangeNotifier {
   /// Calls the user already left. The backend may not know yet, so keep telling it.
   final _left = <String>{};
 
+  bool _polling = false;
+
   void start() {
+    if (_polling || _disposed) return;
+    _polling = true;
     Future<void> tick() async {
       await refresh();
-      if (!_disposed) _timer = Timer(const Duration(seconds: 1), tick);
+      if (!_disposed && _polling) _timer = Timer(const Duration(seconds: 1), tick);
     }
 
     unawaited(tick());
+  }
+
+  /// Stops polling and clears cached account data from memory (e.g. on sign-out).
+  void stop() {
+    _polling = false;
+    _timer?.cancel();
+    _timer = null;
+    online = false;
+    checked = false;
+    protection = null;
+    homeContacts = null;
+    homeContactsError = false;
+    contacts = const [];
+    _changed();
   }
 
   Future<void> refresh() async {
@@ -90,10 +114,15 @@ class CallController extends ChangeNotifier {
     try {
       calls = await _api.list();
     } catch (_) {
+      checked = true;
       online = false;
+      if (phase == CallPhase.idle) {
+        await _loadHome();
+      }
       _changed();
       return;
     }
+    checked = true;
     online = true;
     // Forget a call only once the backend no longer lists it.
     _left.retainAll({for (final c in calls) c.id});
@@ -142,8 +171,10 @@ class CallController extends ChangeNotifier {
     }
     try {
       homeContacts = await _api.contacts();
+      homeContactsError = false;
     } catch (_) {
-      homeContacts = const [];
+      homeContacts = null;
+      homeContactsError = true;
     }
   }
 
@@ -152,10 +183,10 @@ class CallController extends ChangeNotifier {
     required String relationship,
     required String phone,
   }) async {
-    await _api.createContact(name: name, relationship: relationship, phone: phone);
+    final created = await _api.createContact(name: name, relationship: relationship, phone: phone);
     await _loadHome();
     _changed();
-    return homeContacts.last;
+    return created;
   }
 
   Future<Contact> updateContact(String id, {String? name, String? relationship, String? phone}) async {
@@ -173,6 +204,7 @@ class CallController extends ChangeNotifier {
 
   Future<void> reorderContacts(List<String> contactIds) async {
     homeContacts = await _api.reorderContacts(contactIds);
+    homeContactsError = false;
     _changed();
   }
 

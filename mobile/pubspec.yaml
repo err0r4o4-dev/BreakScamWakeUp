@@ -21,12 +21,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/
   fonts:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
-    - family: IBM Plex Sans Thai
+    - family: Noto Sans Thai
       fonts:
-        - asset: assets/fonts/IBMPlexSansThai-Regular.ttf
-        - asset: assets/fonts/IBMPlexSansThai-SemiBold.ttf
-          weight: 600
+        - asset: assets/fonts/NotoSansThai.ttf
