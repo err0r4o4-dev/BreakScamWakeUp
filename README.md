@@ -34,7 +34,9 @@
 | AI worker | Python + LiveKit Agents | ยืนยันแล้ว |
 | ถอดเสียง | Deepgram Nova-3 | ยืนยันเป็นตัวเริ่มต้น รอทดสอบเสียงไทย |
 | วิเคราะห์ | combo `LLM-Model` ผ่าน 9router | ยืนยันเป็นตัวเริ่มต้นสำหรับพัฒนา ยังไม่เลือกผู้ให้บริการสำหรับใช้จริง |
-| Data | PostgreSQL, Redis | เสนอ |
+| Data | PostgreSQL 18 | ยืนยันแล้ว ยังไม่ implement |
+| OTP ทาง SMS | Twilio Verify | ยืนยันแล้ว ยังไม่ implement |
+| Cache | Redis | เสนอ |
 
 ## รันในเครื่องด้วย Docker Compose
 

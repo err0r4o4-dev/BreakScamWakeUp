@@ -63,7 +63,7 @@ paths:
       tags:
       - Auth
       summary: ขอรหัส 6 หลัก
-      description: ตอบเหมือนกันไม่ว่าเบอร์มีบัญชีหรือไม่
+      description: ตอบเหมือนกันไม่ว่าเบอร์มีบัญชีหรือไม่ รับเฉพาะเบอร์ไทย และตอบ 503 เมื่อส่งรหัสไม่ได้
       requestBody:
         required: true
         content:
@@ -81,6 +81,8 @@ paths:
           $ref: '#/components/responses/Invalid'
         '429':
           $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
       security: []
@@ -90,6 +92,7 @@ paths:
       tags:
       - Auth
       summary: ยืนยันรหัสและเข้าระบบ
+      description: ถ้าเบอร์ยังไม่มีบัญชี ระบบสร้างบัญชีให้
       requestBody:
         required: true
         content:
@@ -107,6 +110,8 @@ paths:
           $ref: '#/components/responses/Invalid'
         '429':
           $ref: '#/components/responses/TooMany'
+        '503':
+          $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
       security: []
