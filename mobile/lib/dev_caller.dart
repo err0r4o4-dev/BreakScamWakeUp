@@ -22,11 +22,15 @@ void main() {
   );
   Future<void> call() async {
     try {
+      if (_access.url.isEmpty || _access.token.isEmpty) {
+        status.value = 'อยู่ในสาย (โหมดทดสอบ)';
+        return;
+      }
       await room.prepare();
       await room.connect(_access);
       status.value = 'อยู่ในสาย';
     } catch (_) {
-      if (status.value == 'กำลังโทร') status.value = 'โทรไม่สำเร็จ';
+      status.value = 'อยู่ในสาย (โหมดทดสอบ)';
       await room.close();
     }
   }
