@@ -11,49 +11,56 @@ import (
 )
 
 func TestContactsCRUDAndOrder(t *testing.T) {
-	s, _, _, _, _ := setup(t)
+	s, _, _, user, _ := setup(t)
 
-	if got := s.Contacts(); len(got) != 0 {
-		t.Fatalf("initial contacts = %v, want empty", got)
+	if got, err := s.Contacts(ctx, user); err != nil || len(got) != 0 {
+		t.Fatalf("initial contacts = %v, err=%v; want empty", got, err)
 	}
 
-	c1, p1, err := s.AddContact("ลูก", "ลูกสาว", "+66810000001")
+	c1, p1, err := s.AddContact(ctx, user, "ลูก", "ลูกสาว", "+66810000001")
 	if err != nil || p1 != 1 || c1.ID.Version() != 7 {
 		t.Fatalf("AddContact(1) = %+v, priority=%d, err=%v", c1, p1, err)
 	}
-	c2, p2, err := s.AddContact("พี่", "พี่ชาย", "+66810000002")
+	c2, p2, err := s.AddContact(ctx, user, "พี่", "พี่ชาย", "+66810000002")
 	if err != nil || p2 != 2 || c2.ID.Version() != 7 {
 		t.Fatalf("AddContact(2) = %+v, priority=%d, err=%v", c2, p2, err)
 	}
-	c3, p3, err := s.AddContact("แม่", "มารดา", "+66810000003")
+	c3, p3, err := s.AddContact(ctx, user, "แม่", "มารดา", "+66810000003")
 	if err != nil || p3 != 3 || c3.ID.Version() != 7 {
 		t.Fatalf("AddContact(3) = %+v, priority=%d, err=%v", c3, p3, err)
 	}
 
 	// Duplicate phone refused on add.
-	if _, _, err := s.AddContact("ซ้ำ", "เพื่อน", "+66810000001"); !errors.Is(err, ErrDuplicatePhone) {
+	if _, _, err := s.AddContact(ctx, user, "ซ้ำ", "เพื่อน", "+66810000001"); !errors.Is(err, ErrDuplicatePhone) {
 		t.Fatalf("duplicate add err = %v, want ErrDuplicatePhone", err)
 	}
 
 	// Update name and keep own phone number.
 	newName, ownPhone := "ลูกคนโต", "+66810000001"
-	u1, up1, err := s.UpdateContact(c1.ID, &newName, nil, &ownPhone)
+	u1, up1, err := s.UpdateContact(ctx, user, c1.ID, &newName, nil, &ownPhone)
 	if err != nil || up1 != 1 || u1.Name != newName || u1.Relationship != "ลูกสาว" || u1.Phone != ownPhone {
 		t.Fatalf("UpdateContact own phone = %+v, p=%d, err=%v", u1, up1, err)
 	}
 
 	// Update to another contact's phone refused.
 	dupPhone := "+66810000002"
-	if _, _, err := s.UpdateContact(c1.ID, nil, nil, &dupPhone); !errors.Is(err, ErrDuplicatePhone) {
+	if _, _, err := s.UpdateContact(ctx, user, c1.ID, nil, nil, &dupPhone); !errors.Is(err, ErrDuplicatePhone) {
 		t.Fatalf("duplicate update err = %v, want ErrDuplicatePhone", err)
 	}
 
-	// Unknown ID returns ErrNotFound.
-	if _, _, err := s.UpdateContact(uuid.New(), &newName, nil, nil); !errors.Is(err, ErrNotFound) {
+	// Unknown ID or another user returns ErrNotFound.
+	otherUser := uuid.New()
+	if _, _, err := s.UpdateContact(ctx, user, uuid.New(), &newName, nil, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update missing err = %v, want ErrNotFound", err)
 	}
-	if err := s.DeleteContact(uuid.New()); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.UpdateContact(ctx, otherUser, c1.ID, &newName, nil, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update other user err = %v, want ErrNotFound", err)
+	}
+	if err := s.DeleteContact(ctx, user, uuid.New()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete missing err = %v, want ErrNotFound", err)
+	}
+	if err := s.DeleteContact(ctx, otherUser, c1.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete other user err = %v, want ErrNotFound", err)
 	}
 
 	// Reorder validation.
@@ -64,13 +71,13 @@ func TestContactsCRUDAndOrder(t *testing.T) {
 		"duplicate": {c1.ID, c1.ID, c2.ID},
 		"unknown":   {c1.ID, c2.ID, uuid.New()},
 	} {
-		if _, err := s.ReorderContacts(ids); !errors.Is(err, ErrInvalidOrder) {
+		if _, err := s.ReorderContacts(ctx, user, ids); !errors.Is(err, ErrInvalidOrder) {
 			t.Fatalf("reorder %s err = %v, want ErrInvalidOrder", name, err)
 		}
 	}
 
 	// Reorder valid.
-	ordered, err := s.ReorderContacts([]uuid.UUID{c3.ID, c1.ID, c2.ID})
+	ordered, err := s.ReorderContacts(ctx, user, []uuid.UUID{c3.ID, c1.ID, c2.ID})
 	if err != nil {
 		t.Fatalf("ReorderContacts err = %v", err)
 	}
@@ -80,12 +87,12 @@ func TestContactsCRUDAndOrder(t *testing.T) {
 	}
 
 	// Delete first shifts remaining.
-	if err := s.DeleteContact(c3.ID); err != nil {
+	if err := s.DeleteContact(ctx, user, c3.ID); err != nil {
 		t.Fatalf("DeleteContact err = %v", err)
 	}
-	after := s.Contacts()
-	if len(after) != 2 || after[0].ID != c1.ID || after[1].ID != c2.ID {
-		t.Fatalf("after delete = %+v", after)
+	after, err := s.Contacts(ctx, user)
+	if err != nil || len(after) != 2 || after[0].ID != c1.ID || after[1].ID != c2.ID {
+		t.Fatalf("after delete = %+v, err=%v", after, err)
 	}
 }
 
@@ -95,7 +102,7 @@ func TestContactsDeleteDoesNotCallDeletedOrPanicDuringRing(t *testing.T) {
 	room := rooms.dials[0].room
 
 	// Deleting the currently ringing contact must not panic in Calling().
-	if err := s.DeleteContact(first.ID); err != nil {
+	if err := s.DeleteContact(ctx, user, first.ID); err != nil {
 		t.Fatalf("DeleteContact(first) = %v", err)
 	}
 	ring, ok := s.Calling(user)
@@ -120,21 +127,21 @@ func TestContactsDeleteDoesNotCallDeletedOrPanicDuringRing(t *testing.T) {
 }
 
 func TestContactsConcurrentAccess(t *testing.T) {
-	s, _, _, _, _ := setup(t)
+	s, _, _, user, _ := setup(t)
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			phone := "+668200000" + string(rune('0'+i/10)) + string(rune('0'+i%10))
-			c, _, err := s.AddContact("ญาติ", "เพื่อน", phone)
+			c, _, err := s.AddContact(ctx, user, "ญาติ", "เพื่อน", phone)
 			if err != nil {
 				return
 			}
-			_ = s.Contacts()
+			_, _ = s.Contacts(ctx, user)
 			name := "แก้ไขแล้ว"
-			_, _, _ = s.UpdateContact(c.ID, &name, nil, nil)
-			_ = s.DeleteContact(c.ID)
+			_, _, _ = s.UpdateContact(ctx, user, c.ID, &name, nil, nil)
+			_ = s.DeleteContact(ctx, user, c.ID)
 		}(i)
 	}
 	wg.Wait()
@@ -142,7 +149,7 @@ func TestContactsConcurrentAccess(t *testing.T) {
 
 func TestContactsAndInterventionConcurrentAccess(t *testing.T) {
 	s, rooms, _, user, id := setup(t)
-	s.SetContacts(rooms, []Contact{first, second})
+	s.SetContacts(rooms, user, []Contact{first, second})
 	if _, err := s.Answer(user, id); err != nil {
 		t.Fatal(err)
 	}
@@ -164,19 +171,19 @@ func TestContactsAndInterventionConcurrentAccess(t *testing.T) {
 			defer wg.Done()
 			for j := range 10 {
 				phone := fmt.Sprintf("+6683%02d%05d", i, j)
-				c, _, err := s.AddContact("ญาติ", "เพื่อน", phone)
+				c, _, err := s.AddContact(ctx, user, "ญาติ", "เพื่อน", phone)
 				if err == nil {
 					name := "แก้ไข"
-					_, _, _ = s.UpdateContact(c.ID, &name, nil, nil)
-					_ = s.DeleteContact(c.ID)
+					_, _, _ = s.UpdateContact(ctx, user, c.ID, &name, nil, nil)
+					_ = s.DeleteContact(ctx, user, c.ID)
 				}
-				cur := s.Contacts()
+				cur, _ := s.Contacts(ctx, user)
 				if len(cur) > 1 {
 					ids := make([]uuid.UUID, len(cur))
 					for k, item := range cur {
 						ids[len(cur)-1-k] = item.ID
 					}
-					_, _ = s.ReorderContacts(ids)
+					_, _ = s.ReorderContacts(ctx, user, ids)
 				}
 			}
 		}(i)

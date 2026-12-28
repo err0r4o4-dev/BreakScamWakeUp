@@ -18,6 +18,7 @@
 erDiagram
   users ||--o{ devices : has
   users ||--o{ sessions : has
+  sessions ||--o{ refresh_tokens : has
   users ||--o{ consents : gives
   users ||--o| phone_lines : owns
   users ||--|| protection_settings : has
@@ -40,10 +41,11 @@ erDiagram
 | ตาราง | คอลัมน์หลัก | กติกา |
 |---|---|---|
 | `users` | `phone_enc`, `phone_hash`, `display_name`, `status`, `updated_at` | `phone_hash` ไม่ซ้ำ; status: `active`, `deleting` |
-| `otp_challenges` | `phone_hash`, `code_hash`, `attempts`, `expires_at`, `used_at` | ใช้ครั้งเดียว ลบหลังหมดอายุ |
-| `sessions` | `user_id`, `device_id`, `refresh_hash`, `expires_at`, `revoked_at` | `refresh_hash` ไม่ซ้ำ; หมุน token ทุกครั้ง |
-| `devices` | `user_id`, `platform`, `push_token_enc`, `last_seen_at` | platform: `android`, `ios` |
-| `consents` | `user_id`, `purpose`, `version`, `granted_at`, `withdrawn_at` | เก็บประวัติ ไม่แก้ทับ |
+| `otp_challenges` | `phone_enc`, `phone_hash`, `matches_allowed`, `attempts`, `expires_at`, `used_at` | ใช้ครั้งเดียว ลบหลังหมดอายุ 24 ชม. |
+| `sessions` | `user_id`, `device_id`, `expires_at`, `revoked_at` | `device_id` เป็น NULL ได้จนกว่าจะมีระบบลงทะเบียนอุปกรณ์ |
+| `refresh_tokens` | `session_id`, `token_hash`, `replaced_at`, `expires_at` | `token_hash` ไม่ซ้ำ; หมุน token ทุกครั้ง เก็บ hash เก่าไว้ตรวจการใช้ซ้ำจนกว่า session จะถูกลบ |
+| `devices` | `user_id`, `platform`, `push_token_enc`, `last_seen_at` | platform: `android`, `ios` (ยังไม่สร้างใน migration รอบแรก) |
+| `consents` | `user_id`, `purpose`, `version`, `granted_at`, `withdrawn_at` | เก็บประวัติ ไม่แก้ทับ (ยังไม่สร้างใน migration รอบแรก) |
 
 ### การป้องกัน
 

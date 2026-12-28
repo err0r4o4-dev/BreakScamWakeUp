@@ -99,7 +99,8 @@ type Service struct {
 	background func(func())
 
 	dialer   Dialer
-	contacts []Contact
+	contacts ContactStore
+	memStore *memoryContactStore
 
 	mu         sync.Mutex
 	byID       map[uuid.UUID]*Call
@@ -110,8 +111,9 @@ type Service struct {
 }
 
 func NewService(rooms Rooms, now func() time.Time) *Service {
-	return &Service{rooms: rooms, now: now, background: func(f func()) { go f() }, byID: map[uuid.UUID]*Call{},
-		byRoom: map[string]*Call{}, byHelpRoom: map[string]*Call{}, gone: map[string]time.Time{}}
+	mem := newMemoryContactStore()
+	return &Service{rooms: rooms, now: now, background: func(f func()) { go f() }, contacts: mem, memStore: mem,
+		byID: map[uuid.UUID]*Call{}, byRoom: map[string]*Call{}, byHelpRoom: map[string]*Call{}, gone: map[string]time.Time{}}
 }
 
 // CallerJoined starts ringing. Repeated events for one room never create a second call.
@@ -166,6 +168,13 @@ func (s *Service) RoomClosed(room string) {
 		s.callerGone(c)
 		c.closing = slices.DeleteFunc(c.closing, func(r string) bool { return r == room })
 	}
+}
+
+// CloseRoom closes an unowned room directly without starting a call.
+func (s *Service) CloseRoom(ctx context.Context, room string) error {
+	bounded, cancel := context.WithTimeout(ctx, closeTimeout)
+	defer cancel()
+	return s.rooms.Close(bounded, room)
 }
 
 func (s *Service) List(user uuid.UUID) []Call {

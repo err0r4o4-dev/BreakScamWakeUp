@@ -48,11 +48,18 @@ type Config struct {
 	LiveKitKey, LiveKitSecret string
 	// SpecPath is the openapi.yaml shown at /dev/docs. Without it those routes do not exist.
 	SpecPath string
-	Ready    func(context.Context) error
-	Log      *slog.Logger
+	// RequireCallOwner refuses incoming LiveKit call rooms without a valid userId in room metadata.
+	RequireCallOwner bool
+	// TrustCloudflareProxy honors CF-Connecting-IP only when the TCP peer is loopback (e.g. cloudflared).
+	TrustCloudflareProxy bool
+	Ready                func(context.Context) error
+	Log                  *slog.Logger
 }
 
-type requestIDKey struct{}
+type (
+	requestIDKey struct{}
+	userIDKey    struct{}
+)
 
 type api struct{ Config }
 
@@ -141,12 +148,42 @@ func (r *recorder) WriteHeader(status int) {
 	r.ResponseWriter.WriteHeader(status)
 }
 
-// requireUser accepts the static development token, a devtoken JWT, or an active auth session token.
+// requireUser accepts an active auth session token, the static development token, or a devtoken JWT.
 func (a *api) requireUser() func(http.Handler) http.Handler {
-	return a.requireToken(func(token string) bool {
-		return same(token, a.UserToken) || devjwt.Verify(a.JWTSecret, token) == nil ||
-			(a.Auth != nil && a.Auth.VerifyAccess(token))
-	})
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok {
+				fail(w, r, http.StatusUnauthorized)
+				return
+			}
+			var uid uuid.UUID
+			switch {
+			case a.Auth != nil:
+				if id, valid := a.Auth.VerifyAccess(r.Context(), token); valid {
+					uid = id
+					break
+				}
+				if same(token, a.UserToken) || devjwt.Verify(a.JWTSecret, token) == nil {
+					uid = a.UserID
+					break
+				}
+				fail(w, r, http.StatusUnauthorized)
+				return
+			case same(token, a.UserToken) || devjwt.Verify(a.JWTSecret, token) == nil:
+				uid = a.UserID
+			default:
+				fail(w, r, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userIDKey{}, uid)))
+		})
+	}
+}
+
+func userID(r *http.Request) uuid.UUID {
+	uid, _ := r.Context().Value(userIDKey{}).(uuid.UUID)
+	return uid
 }
 
 func (a *api) require(want string) func(http.Handler) http.Handler {
@@ -207,16 +244,16 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func (a *api) list(w http.ResponseWriter, _ *http.Request) {
+func (a *api) list(w http.ResponseWriter, r *http.Request) {
 	items := []callSummary{}
-	for _, c := range a.Calls.List(a.UserID) {
+	for _, c := range a.Calls.List(userID(r)) {
 		items = append(items, summary(c))
 	}
 	write(w, http.StatusOK, map[string]any{"items": items})
 }
 
-func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
-	c, err := a.Calls.Get(a.UserID, id)
+func (a *api) get(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	c, err := a.Calls.Get(userID(r), id)
 	if err == nil {
 		tactics := append([]risk.Tactic{}, c.Risk.Tactics...) // never null
 		write(w, http.StatusOK, map[string]any{"call": summary(c), "tactics": tactics, "activeInterventionId": c.Help})
@@ -224,8 +261,8 @@ func (a *api) get(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
 	return err
 }
 
-func (a *api) answer(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
-	access, err := a.Calls.Answer(a.UserID, id)
+func (a *api) answer(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	access, err := a.Calls.Answer(userID(r), id)
 	if err == nil {
 		writeAccess(w, access)
 	}
@@ -237,15 +274,15 @@ func writeAccess(w http.ResponseWriter, access calls.Access) {
 }
 
 func (a *api) decline(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
-	return noContent(w, a.Calls.Decline(r.Context(), a.UserID, id))
+	return noContent(w, a.Calls.Decline(r.Context(), userID(r), id))
 }
 
 func (a *api) end(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
-	return noContent(w, a.Calls.End(r.Context(), a.UserID, id))
+	return noContent(w, a.Calls.End(r.Context(), userID(r), id))
 }
 
 func (a *api) startAnalysis(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
-	c, err := a.Calls.StartAnalysis(r.Context(), a.UserID, id)
+	c, err := a.Calls.StartAnalysis(r.Context(), userID(r), id)
 	if err == nil {
 		write(w, http.StatusAccepted, summary(c))
 	}
@@ -253,7 +290,7 @@ func (a *api) startAnalysis(w http.ResponseWriter, r *http.Request, id uuid.UUID
 }
 
 func (a *api) stopAnalysis(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
-	c, err := a.Calls.StopAnalysis(r.Context(), a.UserID, id)
+	c, err := a.Calls.StopAnalysis(r.Context(), userID(r), id)
 	if err == nil {
 		write(w, http.StatusOK, summary(c))
 	}
@@ -351,15 +388,20 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	case !strings.HasPrefix(room, rooms.CallPrefix):
 	case event.Event == webhook.EventParticipantJoined && fromCaller:
+		owner, ok := a.callOwner(event.GetRoom().GetMetadata())
+		if !ok {
+			err = a.Calls.CloseRoom(r.Context(), room)
+			break
+		}
 		var phone *string
 		if p := who.GetAttributes()[livekit.AttrSIPPhoneNumber]; p != "" {
 			phone = &p
 		}
-		err = a.Calls.CallerJoined(a.UserID, room, calls.Connection{SID: who.GetSid(), JoinedAt: joinedAt(who)}, phone)
+		err = a.Calls.CallerJoined(owner, room, calls.Connection{SID: who.GetSid(), JoinedAt: joinedAt(who)}, phone)
 	case event.Event == webhook.EventParticipantLeft && fromCaller:
 		err = a.Calls.CallerLeft(r.Context(), room, who.GetSid(), replaced)
-	case event.Event == webhook.EventParticipantJoined && who.GetIdentity() == a.UserID.String():
-		err = a.Calls.UserJoined(r.Context(), room)
+	case event.Event == webhook.EventParticipantJoined && !fromCaller && !fromContact:
+		err = a.Calls.UserJoined(r.Context(), room, who.GetIdentity())
 	case event.Event == webhook.EventRoomFinished:
 		a.Calls.RoomClosed(room)
 	}
@@ -368,6 +410,26 @@ func (a *api) liveKitWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) callOwner(metadata string) (uuid.UUID, bool) {
+	if strings.TrimSpace(metadata) == "" {
+		if a.RequireCallOwner || a.UserID == uuid.Nil {
+			return uuid.Nil, false
+		}
+		return a.UserID, true
+	}
+	var m struct {
+		UserID string `json:"userId"`
+	}
+	if err := json.Unmarshal([]byte(metadata), &m); err != nil {
+		return uuid.Nil, false
+	}
+	id, err := uuid.Parse(m.UserID)
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return id, true
 }
 
 func joinedAt(p *livekit.ParticipantInfo) time.Time {

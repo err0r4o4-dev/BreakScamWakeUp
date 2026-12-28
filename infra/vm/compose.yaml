@@ -1,0 +1,133 @@
+# Team dev/staging stack for VM behind Cloudflare Tunnel (synthetic data only).
+# PostgreSQL and Redis never publish a port. The API binds only to 127.0.0.1 so traffic arrives via cloudflared.
+name: breakscamwakeup-dev
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-breakscam}
+      POSTGRES_DB: ${POSTGRES_DB:-breakscam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --save \"\" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  # Runs only by hand or during deploy, so restarts never alter the schema.
+  migrate:
+    build: ${BACKEND_CONTEXT:-../../backend}
+    image: breakscamwakeup-api:local
+    profiles: [tools]
+    command: ["/usr/local/bin/migrate", "up"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: "no"
+    logging: *logging
+
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    networks: [web]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+          node_ip: 127.0.0.1
+        room:
+          auto_create: false
+        keys:
+          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - http://api:8080/internal/v1/webhooks/livekit
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  api:
+    build: ${BACKEND_CONTEXT:-../../backend}
+    image: breakscamwakeup-api:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${BREAKSCAM_API_PORT:-8300}:8080"
+    networks: [data, web]
+    environment:
+      APP_ENV: development
+      HTTP_ADDR: 0.0.0.0:8080
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      PHONE_ENC_KEY: ${PHONE_ENC_KEY:?set PHONE_ENC_KEY}
+      PHONE_HASH_KEY: ${PHONE_HASH_KEY:?set PHONE_HASH_KEY}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL}
+      TRUST_CLOUDFLARE_PROXY: "true"
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://127.0.0.1:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+      DEV_USER_TOKEN: ${DEV_USER_TOKEN:?set DEV_USER_TOKEN}
+      DEV_CONTACT_TOKEN: ${DEV_CONTACT_TOKEN:-}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      DEV_LOGIN_PHONE: ${DEV_LOGIN_PHONE:-}
+      DEV_OTP_CODE: ${DEV_OTP_CODE:-}
+      API_SPEC_PATH: /docs/openapi.yaml
+    volumes:
+      - ${DOCS_DIR:-../../docs}:/docs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  data:
+    internal: true
+  web:
+
+volumes:
+  postgres-data:
