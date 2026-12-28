@@ -60,7 +60,7 @@ func (f *fakeRooms) Remove(ctx context.Context, room string, user uuid.UUID) err
 func answered(t *testing.T) (*Service, *fakeRooms, *time.Time, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	s, rooms, now, user, id := setup(t)
-	s.SetContacts(rooms, []Contact{first, second})
+	s.SetContacts(rooms, user, []Contact{first, second})
 	s.background = func(f func()) { f() }
 	if _, err := s.Answer(user, id); err != nil {
 		t.Fatal(err)
@@ -362,7 +362,7 @@ func TestUserIsRemovedWhileTheCallersRoomIsStillOpen(t *testing.T) {
 
 func TestHelpStopsAnalysis(t *testing.T) {
 	s, rooms, _, user, id := analyzing(t)
-	s.SetContacts(rooms, []Contact{first})
+	s.SetContacts(rooms, user, []Contact{first})
 	s.background = func(f func()) { f() }
 	token := rooms.jobs[0].Token
 	_ = s.Assess(id, token, risk.Assessment{Sequence: 1, Risk: risk.Critical})
@@ -406,8 +406,8 @@ func TestHelpWhileStartingAnalysis(t *testing.T) {
 }
 
 func TestOnlyTheUserStartsHelp(t *testing.T) {
-	s, rooms, now, _, id := analyzing(t)
-	s.SetContacts(rooms, []Contact{first})
+	s, rooms, now, user, id := analyzing(t)
+	s.SetContacts(rooms, user, []Contact{first})
 	s.background = func(f func()) { f() }
 	for i := range 5 { // calling a contact automatically is off: no level may do it
 		_ = s.Assess(id, rooms.jobs[0].Token, risk.Assessment{Sequence: i + 1, Risk: risk.Critical})
@@ -429,7 +429,7 @@ func TestHelpIsRefused(t *testing.T) {
 	if _, err := s.StartIntervention(ctx, user, id, helpKey, nil); !errors.Is(err, ErrConflict) {
 		t.Fatal("left the call with nobody to talk to", err)
 	}
-	s.SetContacts(rooms, []Contact{first})
+	s.SetContacts(rooms, user, []Contact{first})
 	if _, err := s.StartIntervention(ctx, uuid.New(), id, helpKey, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
@@ -478,7 +478,7 @@ func TestHelpWithoutDialerReturnsConflictAndKeepsCallAlive(t *testing.T) {
 	if _, err := s.Answer(user, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.AddContact("ลูก", "ลูกสาว", "+66810000001"); err != nil {
+	if _, _, err := s.AddContact(ctx, user, "ลูก", "ลูกสาว", "+66810000001"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.StartIntervention(ctx, user, id, helpKey, nil); !errors.Is(err, ErrConflict) {

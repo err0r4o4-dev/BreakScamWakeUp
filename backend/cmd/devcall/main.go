@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -14,9 +15,21 @@ import (
 )
 
 func main() {
+	userFlag := flag.String("user", "", "owner user UUID stored in LiveKit room metadata")
+	flag.Parse()
+
 	if os.Getenv("APP_ENV") != "development" {
 		fmt.Fprintln(os.Stderr, "error: APP_ENV must be development")
 		os.Exit(1)
+	}
+	var owner uuid.UUID
+	if *userFlag != "" {
+		id, err := uuid.Parse(*userFlag)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "error: -user must be a valid UUID")
+			os.Exit(1)
+		}
+		owner = id
 	}
 	server, public := os.Getenv("LIVEKIT_URL"), os.Getenv("LIVEKIT_PUBLIC_URL")
 	if server == "" {
@@ -28,7 +41,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	lk := rooms.New(server, public, os.Getenv("LIVEKIT_API_KEY"), os.Getenv("LIVEKIT_API_SECRET"))
-	access, err := lk.OpenAsCaller(ctx, rooms.CallPrefix+uuid.NewString())
+	access, err := lk.OpenAsCaller(ctx, rooms.CallPrefix+uuid.NewString(), owner)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)

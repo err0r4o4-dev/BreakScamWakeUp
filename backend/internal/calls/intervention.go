@@ -115,93 +115,56 @@ func (c *Call) away() bool {
 	return c.isolated || c.help() != nil && c.help().Status == HelpIsolating
 }
 
-// SetContacts sets who may be called, in order. Call it before serving requests.
-func (s *Service) SetContacts(dialer Dialer, contacts []Contact) {
+// SetContactStore replaces the contact store. Call it before serving requests.
+func (s *Service) SetContactStore(store ContactStore) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.dialer, s.contacts = dialer, slices.Clone(contacts)
+	if store != nil {
+		s.contacts = store
+		s.memStore = nil
+	}
 }
 
-func (s *Service) Contacts() []Contact {
+// SetDialer sets the dialer used to reach trusted contacts. Call it before serving requests.
+func (s *Service) SetDialer(dialer Dialer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.contacts)
+	s.dialer = dialer
+}
+
+// SetContacts sets the dialer and seeds in-memory contacts for one user. Call it before serving requests.
+func (s *Service) SetContacts(dialer Dialer, user uuid.UUID, contacts []Contact) {
+	s.mu.Lock()
+	s.dialer = dialer
+	mem := s.memStore
+	s.mu.Unlock()
+	if mem != nil {
+		mem.set(user, contacts)
+	}
+}
+
+func (s *Service) Contacts(ctx context.Context, user uuid.UUID) ([]Contact, error) {
+	return s.contacts.ListContacts(ctx, user)
 }
 
 // AddContact appends a trusted contact and returns it with its 1-based priority.
-func (s *Service) AddContact(name, relationship, phone string) (Contact, int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if slices.ContainsFunc(s.contacts, func(c Contact) bool { return c.Phone == phone }) {
-		return Contact{}, 0, ErrDuplicatePhone
-	}
-	id, err := uuid.NewV7()
-	if err != nil {
-		return Contact{}, 0, err
-	}
-	c := Contact{ID: id, Name: name, Relationship: relationship, Phone: phone}
-	s.contacts = append(s.contacts, c)
-	return c, len(s.contacts), nil
+func (s *Service) AddContact(ctx context.Context, user uuid.UUID, name, relationship, phone string) (Contact, int, error) {
+	return s.contacts.AddContact(ctx, user, name, relationship, phone)
 }
 
 // UpdateContact edits the non-nil fields of an existing contact and returns it with its 1-based priority.
-func (s *Service) UpdateContact(id uuid.UUID, name, relationship, phone *string) (Contact, int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.contacts, func(c Contact) bool { return c.ID == id })
-	if i < 0 {
-		return Contact{}, 0, ErrNotFound
-	}
-	if phone != nil && slices.ContainsFunc(s.contacts, func(c Contact) bool { return c.ID != id && c.Phone == *phone }) {
-		return Contact{}, 0, ErrDuplicatePhone
-	}
-	if name != nil {
-		s.contacts[i].Name = *name
-	}
-	if relationship != nil {
-		s.contacts[i].Relationship = *relationship
-	}
-	if phone != nil {
-		s.contacts[i].Phone = *phone
-	}
-	return s.contacts[i], i + 1, nil
+func (s *Service) UpdateContact(ctx context.Context, user, id uuid.UUID, name, relationship, phone *string) (Contact, int, error) {
+	return s.contacts.UpdateContact(ctx, user, id, name, relationship, phone)
 }
 
 // DeleteContact removes a contact. Remaining contacts keep contiguous 1-based priority.
-func (s *Service) DeleteContact(id uuid.UUID) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.contacts, func(c Contact) bool { return c.ID == id })
-	if i < 0 {
-		return ErrNotFound
-	}
-	s.contacts = slices.Delete(s.contacts, i, i+1)
-	return nil
+func (s *Service) DeleteContact(ctx context.Context, user, id uuid.UUID) error {
+	return s.contacts.DeleteContact(ctx, user, id)
 }
 
 // ReorderContacts replaces the contact order. ids must contain every existing contact ID exactly once.
-func (s *Service) ReorderContacts(ids []uuid.UUID) ([]Contact, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(ids) == 0 || len(ids) != len(s.contacts) {
-		return nil, ErrInvalidOrder
-	}
-	byID := make(map[uuid.UUID]Contact, len(s.contacts))
-	for _, c := range s.contacts {
-		byID[c.ID] = c
-	}
-	seen := make(map[uuid.UUID]bool, len(ids))
-	reordered := make([]Contact, 0, len(ids))
-	for _, id := range ids {
-		c, ok := byID[id]
-		if !ok || seen[id] {
-			return nil, ErrInvalidOrder
-		}
-		seen[id] = true
-		reordered = append(reordered, c)
-	}
-	s.contacts = reordered
-	return slices.Clone(s.contacts), nil
+func (s *Service) ReorderContacts(ctx context.Context, user uuid.UUID, ids []uuid.UUID) ([]Contact, error) {
+	return s.contacts.ReorderContacts(ctx, user, ids)
 }
 
 // StartIntervention is the user asking for help. A repeated key returns the same intervention and dials nobody.
@@ -222,9 +185,31 @@ func (s *Service) StartIntervention(ctx context.Context, user, id uuid.UUID, key
 			return h.snapshot(), nil
 		}
 	}
-	queue, err := s.queue(contact)
+	s.mu.Unlock()
+
+	userContacts, err := s.contacts.ListContacts(ctx, user)
+	if err != nil {
+		return Intervention{}, err
+	}
+
+	s.mu.Lock()
+	c, err = s.owned(user, id)
+	if err != nil {
+		s.mu.Unlock()
+		return Intervention{}, err
+	}
+	for _, h := range c.helps {
+		if h.key == key {
+			defer s.mu.Unlock()
+			if !sameContact(h.chosen, contact) {
+				return Intervention{}, ErrKeyReused
+			}
+			return h.snapshot(), nil
+		}
+	}
+	queue, err := buildQueue(userContacts, contact)
 	switch {
-	case s.dialer == nil || c.Status != Active || c.help() != nil && !c.help().over() || len(s.contacts) == 0:
+	case s.dialer == nil || c.Status != Active || c.help() != nil && !c.help().over() || len(userContacts) == 0:
 		err = ErrConflict
 	case err == nil && len(c.helps) >= maxInterventions:
 		err = ErrTooMany
@@ -280,16 +265,16 @@ func sameContact(a, b *uuid.UUID) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-// queue is everyone in order, or only the contact the user chose: nobody else is called for them.
-func (s *Service) queue(chosen *uuid.UUID) ([]Contact, error) {
+// buildQueue is everyone in order, or only the contact the user chose: nobody else is called for them.
+func buildQueue(contacts []Contact, chosen *uuid.UUID) ([]Contact, error) {
 	if chosen == nil {
-		return slices.Clone(s.contacts), nil
+		return slices.Clone(contacts), nil
 	}
-	i := slices.IndexFunc(s.contacts, func(c Contact) bool { return c.ID == *chosen })
+	i := slices.IndexFunc(contacts, func(c Contact) bool { return c.ID == *chosen })
 	if i < 0 {
 		return nil, ErrUnknownContact
 	}
-	return []Contact{s.contacts[i]}, nil
+	return []Contact{contacts[i]}, nil
 }
 
 // dialNext calls contacts until one rings. A contact whose dialing failed is not dialed again: they may have been reached.
@@ -346,18 +331,23 @@ func (s *Service) Intervention(user, id uuid.UUID) (Intervention, error) {
 }
 
 // UserJoined takes the user out of the caller's room again when an old token brought them back.
-func (s *Service) UserJoined(ctx context.Context, room string) error {
+func (s *Service) UserJoined(ctx context.Context, room string, identity ...string) error {
 	s.mu.Lock()
 	c := s.byRoom[room]
+	sameUser := len(identity) == 0 || (c != nil && c.UserID.String() == identity[0])
 	// A call that is over still has its room open until closing succeeds, and a token may still open it.
-	back := c != nil && c.away() && (!c.finished() || slices.Contains(c.closing, room))
+	back := c != nil && sameUser && c.away() && (!c.finished() || slices.Contains(c.closing, room))
+	var userID uuid.UUID
+	if back {
+		userID = c.UserID
+	}
 	s.mu.Unlock()
 	if !back {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, closeTimeout)
 	defer cancel()
-	return s.rooms.Remove(ctx, room, c.UserID)
+	return s.rooms.Remove(ctx, room, userID)
 }
 
 // ContactJoined says the contact answered and hears the briefing. It may be voicemail.

@@ -39,8 +39,13 @@ func contactListResponse(contacts []calls.Contact) []map[string]any {
 	return items
 }
 
-func (a *api) contacts(w http.ResponseWriter, _ *http.Request) {
-	write(w, http.StatusOK, contactListResponse(a.Calls.Contacts()))
+func (a *api) contacts(w http.ResponseWriter, r *http.Request) {
+	contacts, err := a.Calls.Contacts(r.Context(), userID(r))
+	if err != nil {
+		a.problem(w, r, err)
+		return
+	}
+	write(w, http.StatusOK, contactListResponse(contacts))
 }
 
 func (a *api) createContact(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +62,7 @@ func (a *api) createContact(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, r, errInvalid)
 		return
 	}
-	c, priority, err := a.Calls.AddContact(in.Name, in.Relationship, in.Phone)
+	c, priority, err := a.Calls.AddContact(r.Context(), userID(r), in.Name, in.Relationship, in.Phone)
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -103,15 +108,15 @@ func (a *api) updateContact(w http.ResponseWriter, r *http.Request, id uuid.UUID
 		}
 		phone = &s
 	}
-	c, priority, err := a.Calls.UpdateContact(id, name, relationship, phone)
+	c, priority, err := a.Calls.UpdateContact(r.Context(), userID(r), id, name, relationship, phone)
 	if err == nil {
 		write(w, http.StatusOK, contactResponse(c, priority))
 	}
 	return err
 }
 
-func (a *api) deleteContact(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
-	return noContent(w, a.Calls.DeleteContact(id))
+func (a *api) deleteContact(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	return noContent(w, a.Calls.DeleteContact(r.Context(), userID(r), id))
 }
 
 func (a *api) reorderContacts(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +135,7 @@ func (a *api) reorderContacts(w http.ResponseWriter, r *http.Request) {
 		}
 		ids = append(ids, *id)
 	}
-	contacts, err := a.Calls.ReorderContacts(ids)
+	contacts, err := a.Calls.ReorderContacts(r.Context(), userID(r), ids)
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -146,15 +151,15 @@ func (a *api) startIntervention(w http.ResponseWriter, r *http.Request, id uuid.
 	if err := decode(w, r, &in); err != nil || len(key) < 16 || len(key) > 128 {
 		return errInvalid
 	}
-	h, err := a.Calls.StartIntervention(r.Context(), a.UserID, id, key, in.ContactID)
+	h, err := a.Calls.StartIntervention(r.Context(), userID(r), id, key, in.ContactID)
 	if err == nil {
 		write(w, http.StatusAccepted, describe(h))
 	}
 	return err
 }
 
-func (a *api) intervention(w http.ResponseWriter, _ *http.Request, id uuid.UUID) error {
-	h, err := a.Calls.Intervention(a.UserID, id)
+func (a *api) intervention(w http.ResponseWriter, r *http.Request, id uuid.UUID) error {
+	h, err := a.Calls.Intervention(userID(r), id)
 	if err == nil {
 		write(w, http.StatusOK, describe(h))
 	}

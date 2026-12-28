@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
@@ -268,4 +269,114 @@ func TestAuthRateLimitHTTP(t *testing.T) {
 	if code := postFrom("/v1/auth/otp", "198.51.100.1:4002", "", `{"phone":"`+phone+`"}`); code != 202 {
 		t.Fatalf("after window = %d, want 202", code)
 	}
+}
+
+func TestMultiUserIsolationAndCallOwnership(t *testing.T) {
+	secret := strings.Repeat("a", 32)
+	phoneA, phoneB, otp := "+66810000001", "+66810000002", "654321"
+	closed := []string{}
+	media := noRooms{}
+	svc := calls.NewService(closeRecorder{noRooms: media, closed: &closed}, time.Now)
+	authSvc := auth.New(auth.Config{Phones: []string{phoneA, phoneB}, OTPCode: otp, JWTSecret: secret})
+	h := New(Config{
+		Calls:                svc,
+		UserToken:            userToken,
+		JWTSecret:            secret,
+		Auth:                 authSvc,
+		LiveKitKey:           key,
+		LiveKitSecret:        secret,
+		RequireCallOwner:     true,
+		TrustCloudflareProxy: true,
+		Log:                  slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	})
+
+	login := func(phone string) string {
+		t.Helper()
+		code, ch := do(h, "POST", "/v1/auth/otp", "", `{"phone":"`+phone+`"}`)
+		if code != 202 {
+			t.Fatalf("otp %s = %d", phone, code)
+		}
+		code, tok := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+ch["challengeId"].(string)+`","code":"`+otp+`"}`)
+		if code != 200 {
+			t.Fatalf("verify %s = %d", phone, code)
+		}
+		return tok["accessToken"].(string)
+	}
+
+	tokA := login(phoneA)
+	tokB := login(phoneB)
+
+	// User A adds a contact; User B must not see, edit, or delete it.
+	code, cBody := send(h, "POST", "/v1/contacts", tokA, "", `{"name":"ญาติA","relationship":"ลูก","phone":"+66890000001"}`)
+	if code != 201 {
+		t.Fatalf("POST contact A = %d %v", code, cBody)
+	}
+	contactAID := cBody.(map[string]any)["id"].(string)
+
+	code, listB := send(h, "GET", "/v1/contacts", tokB, "", "")
+	if code != 200 || len(listB.([]any)) != 0 {
+		t.Fatalf("User B saw User A contacts: %d %v", code, listB)
+	}
+	if code, _ := send(h, "PATCH", "/v1/contacts/"+contactAID, tokB, "", `{"name":"x"}`); code != 404 {
+		t.Fatalf("User B PATCH User A contact = %d, want 404", code)
+	}
+	if code, _ := send(h, "DELETE", "/v1/contacts/"+contactAID, tokB, "", ""); code != 404 {
+		t.Fatalf("User B DELETE User A contact = %d, want 404", code)
+	}
+
+	// Incoming call without owner metadata must close the room and not ring anyone when RequireCallOwner is set.
+	noOwnerBody := event("participant_joined", "call-no-owner", "caller")
+	if code, _ := do(h, "POST", hook, sign(t, secret, noOwnerBody), noOwnerBody); code != 204 {
+		t.Fatalf("no-owner webhook = %d", code)
+	}
+	if len(closed) != 1 || closed[0] != "call-no-owner" {
+		t.Fatalf("ownerless room not closed: %v", closed)
+	}
+
+	// Incoming call with User A metadata rings ONLY for User A; User B gets 404.
+	uidA, ok := authSvc.VerifyAccess(t.Context(), tokA)
+	if !ok {
+		t.Fatal("failed to read uidA")
+	}
+	ownedBody := `{"event":"participant_joined","room":{"name":"call-owned","metadata":"{\"userId\":\"` + uidA.String() + `\"}"},"participant":{"sid":"PA_2","identity":"caller"}}`
+	if code, _ := do(h, "POST", hook, sign(t, secret, ownedBody), ownedBody); code != 204 {
+		t.Fatalf("owned webhook = %d", code)
+	}
+	_, callsA := do(h, "GET", "/v1/calls", "Bearer "+tokA, "")
+	if len(callsA["items"].([]any)) != 1 {
+		t.Fatalf("User A did not see owned call: %v", callsA)
+	}
+	callID := callsA["items"].([]any)[0].(map[string]any)["id"].(string)
+	_, callsB := do(h, "GET", "/v1/calls", "Bearer "+tokB, "")
+	if len(callsB["items"].([]any)) != 0 {
+		t.Fatalf("User B saw User A call: %v", callsB)
+	}
+	if code, _ := do(h, "GET", "/v1/calls/"+callID, "Bearer "+tokB, ""); code != 404 {
+		t.Fatalf("User B GET User A call = %d, want 404", code)
+	}
+
+	// TrustCloudflareProxy honors CF-Connecting-IP only from loopback, never from external peers.
+	reqLoopback := httptest.NewRequest("POST", "/v1/auth/otp", nil)
+	reqLoopback.RemoteAddr = "127.0.0.1:50000"
+	reqLoopback.Header.Set("CF-Connecting-IP", "203.0.113.10")
+	reqExternal := httptest.NewRequest("POST", "/v1/auth/otp", nil)
+	reqExternal.RemoteAddr = "198.51.100.5:50000"
+	reqExternal.Header.Set("CF-Connecting-IP", "203.0.113.10")
+	a := &api{Config: Config{TrustCloudflareProxy: true}}
+	if got := a.clientIP(reqLoopback); got != "203.0.113.10" {
+		t.Fatalf("loopback CF-Connecting-IP = %q, want 203.0.113.10", got)
+	}
+	if got := a.clientIP(reqExternal); got != "198.51.100.5" {
+		t.Fatalf("external CF-Connecting-IP spoofed = %q, want 198.51.100.5", got)
+	}
+}
+
+type closeRecorder struct {
+	noRooms
+	closed *[]string
+}
+
+func (c closeRecorder) Close(_ context.Context, room string) error {
+	*c.closed = append(*c.closed, room)
+	return nil
 }

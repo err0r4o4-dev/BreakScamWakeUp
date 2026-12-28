@@ -68,7 +68,7 @@ func setupHelp(t *testing.T, remove func(context.Context, string, uuid.UUID) err
 func build(media noRooms, logs *bytes.Buffer) (http.Handler, uuid.UUID) {
 	media.LiveKit = rooms.New("http://127.0.0.1:1", "ws://public.test", key, secret)
 	service, user := calls.NewService(media, time.Now), uuid.New()
-	service.SetContacts(media, []calls.Contact{{ID: uuid.New(), Name: "ลูก", Relationship: "ลูก", Phone: "+66000000001"}})
+	service.SetContacts(media, user, []calls.Contact{{ID: uuid.New(), Name: "ลูก", Relationship: "ลูก", Phone: "+66000000001"}})
 	return New(Config{Calls: service, UserID: user, UserToken: userToken,
 		ContactToken: contactToken, ContactAccess: media.ContactAccess,
 		LiveKitKey: key, LiveKitSecret: secret, Log: slog.New(slog.NewTextHandler(logs, nil)),

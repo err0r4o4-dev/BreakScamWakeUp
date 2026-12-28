@@ -23,7 +23,7 @@ func (a *api) requestOTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, r, errInvalid)
 		return
 	}
-	ch, err := a.Auth.RequestOTP(in.Phone, clientIP(r))
+	ch, err := a.Auth.RequestOTP(r.Context(), in.Phone, a.clientIP(r))
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -47,7 +47,7 @@ func (a *api) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, r, errInvalid)
 		return
 	}
-	tokens, err := a.Auth.VerifyOTP(in.ChallengeID, in.Code, clientIP(r))
+	tokens, err := a.Auth.VerifyOTP(r.Context(), in.ChallengeID, in.Code, a.clientIP(r))
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -71,7 +71,7 @@ func (a *api) refreshSession(w http.ResponseWriter, r *http.Request) {
 		a.problem(w, r, errInvalid)
 		return
 	}
-	tokens, err := a.Auth.Refresh(in.RefreshToken)
+	tokens, err := a.Auth.Refresh(r.Context(), in.RefreshToken)
 	if err != nil {
 		a.problem(w, r, err)
 		return
@@ -85,16 +85,27 @@ func (a *api) refreshSession(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-		a.Auth.Logout(token)
+		if err := a.Auth.Logout(r.Context(), token); err != nil {
+			a.problem(w, r, err)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // clientIP returns the peer IP from the TCP connection, never trusting X-Forwarded-For.
-func clientIP(r *http.Request) string {
+// When TrustCloudflareProxy is enabled and the peer is loopback (e.g. cloudflared), CF-Connecting-IP is used.
+func (a *api) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if a.TrustCloudflareProxy {
+		if peer := net.ParseIP(host); peer != nil && peer.IsLoopback() {
+			if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); net.ParseIP(cf) != nil {
+				return cf
+			}
+		}
 	}
 	return host
 }

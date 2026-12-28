@@ -18,6 +18,20 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_USER: breakscam
+          POSTGRES_DB: breakscam_test
+          POSTGRES_PASSWORD: ci-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U breakscam -d breakscam_test"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=12
     defaults:
       run:
         working-directory: backend
@@ -41,6 +55,8 @@ jobs:
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race ./...
+        env:
+          TEST_DATABASE_URL: postgres://breakscam:ci-test-password@127.0.0.1:5432/breakscam_test?sslmode=disable
 
   ai-worker:
     runs-on: ubuntu-24.04
