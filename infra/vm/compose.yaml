@@ -1,5 +1,6 @@
 # Team dev/staging stack for VM behind Cloudflare Tunnel (synthetic data only).
-# PostgreSQL and Redis never publish a port. The API binds only to 127.0.0.1 so traffic arrives via cloudflared.
+# PostgreSQL and Redis never publish a port. API and LiveKit signaling bind only to 127.0.0.1
+# so HTTP/WebSocket traffic arrives via cloudflared; LiveKit WebRTC media listens on 7881/tcp and 7882/udp.
 name: breakscamwakeup-dev
 
 x-logging: &logging
@@ -59,6 +60,10 @@ services:
 
   livekit:
     image: livekit/livekit-server:v1.14.1
+    ports:
+      - "127.0.0.1:${BREAKSCAM_LIVEKIT_PORT:-8301}:7880"
+      - "0.0.0.0:7881:7881"
+      - "0.0.0.0:7882:7882/udp"
     networks: [web]
     environment:
       LIVEKIT_CONFIG: |
@@ -67,7 +72,7 @@ services:
           tcp_port: 7881
           udp_port: 7882
           use_external_ip: false
-          node_ip: 127.0.0.1
+          node_ip: ${LIVEKIT_NODE_IP:-127.0.0.1}
         room:
           auto_create: false
         keys:
