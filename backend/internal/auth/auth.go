@@ -1,13 +1,13 @@
-// Package auth provides in-memory OTP sign-in and session management for local development only.
+// Package auth provides OTP sign-in and session management.
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -20,7 +20,6 @@ const (
 	AccessTokenTTL  = 15 * time.Minute
 	RefreshTokenTTL = 30 * 24 * time.Hour
 
-	authSubject  = "dev-user"
 	authAudience = "breakscamwakeup-auth"
 )
 
@@ -31,9 +30,14 @@ var (
 )
 
 type Config struct {
-	Phone     string
+	// Phone is a single allowed dev phone (kept for compatibility with tests).
+	Phone string
+	// Phones lists allowed dev phones. If non-empty, takes precedence over Phone.
+	Phones    []string
 	OTPCode   string
 	JWTSecret string
+	Store     Store
+	Limiter   Limiter
 	Now       func() time.Time
 }
 
@@ -48,35 +52,19 @@ type Tokens struct {
 	ExpiresAt    time.Time
 }
 
-type challenge struct {
-	phoneHash    string
-	matchesPhone bool
-	expiresAt    time.Time
-	attempts     int
-	used         bool
-}
-
-type session struct {
-	id                 uuid.UUID
-	currentRefreshHash [32]byte
-	refreshExpiresAt   time.Time
-	revoked            bool
-}
-
-// Service manages development OTP challenges and refresh-token sessions in memory.
+// Service manages OTP challenges and refresh-token sessions backed by a Store.
 type Service struct {
-	mu            sync.Mutex
-	phone         string
-	otpCode       string
-	jwtSecret     string
-	now           func() time.Time
-	challenges    map[uuid.UUID]*challenge
-	sessions      map[uuid.UUID]*session
-	byRefreshHash map[[32]byte]uuid.UUID
-	otpPhoneLim   *rateLimiter
-	otpIPLim      *rateLimiter
-	verPhoneLim   *rateLimiter
-	verIPLim      *rateLimiter
+	phones      []string
+	otpCode     string
+	jwtSecret   string
+	now         func() time.Time
+	store       Store
+	mem         *memoryStore
+	limiter     Limiter
+	otpPhoneLim *rateLimiter
+	otpIPLim    *rateLimiter
+	verPhoneLim *rateLimiter
+	verIPLim    *rateLimiter
 }
 
 func New(cfg Config) *Service {
@@ -84,140 +72,178 @@ func New(cfg Config) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	phones := append([]string(nil), cfg.Phones...)
+	if len(phones) == 0 && cfg.Phone != "" {
+		phones = []string{cfg.Phone}
+	}
+	st := cfg.Store
+	var mem *memoryStore
+	if st == nil {
+		mem = newMemoryStore()
+		st = mem
+	}
 	return &Service{
-		phone:         cfg.Phone,
-		otpCode:       cfg.OTPCode,
-		jwtSecret:     cfg.JWTSecret,
-		now:           now,
-		challenges:    make(map[uuid.UUID]*challenge),
-		sessions:      make(map[uuid.UUID]*session),
-		byRefreshHash: make(map[[32]byte]uuid.UUID),
-		otpPhoneLim:   newRateLimiter(RateLimitWindow, MaxOTPPerPhone, now),
-		otpIPLim:      newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
-		verPhoneLim:   newRateLimiter(RateLimitWindow, MaxVerifyPerPhone, now),
-		verIPLim:      newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
+		phones:      phones,
+		otpCode:     cfg.OTPCode,
+		jwtSecret:   cfg.JWTSecret,
+		now:         now,
+		store:       st,
+		mem:         mem,
+		limiter:     cfg.Limiter,
+		otpPhoneLim: newRateLimiter(RateLimitWindow, MaxOTPPerPhone, now),
+		otpIPLim:    newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
+		verPhoneLim: newRateLimiter(RateLimitWindow, MaxVerifyPerPhone, now),
+		verIPLim:    newRateLimiter(RateLimitWindow, MaxAuthPerIP, now),
 	}
 }
 
+func (s *Service) allowLimit(ctx context.Context, bucket, key string, limit int, local *rateLimiter) (bool, error) {
+	if key == "" {
+		return true, nil
+	}
+	if s.limiter != nil {
+		return s.limiter.Allow(ctx, bucket, key, limit, RateLimitWindow)
+	}
+	return local.allow(key), nil
+}
+
 // RequestOTP creates a 5-minute OTP challenge. It responds identically for any phone number.
-func (s *Service) RequestOTP(phone string, ip ...string) (Challenge, error) {
+func (s *Service) RequestOTP(ctx context.Context, phone string, ip ...string) (Challenge, error) {
 	clientIP := ""
 	if len(ip) > 0 {
 		clientIP = ip[0]
 	}
 	phoneHash := hashPhoneKey(phone)
-	if !s.otpIPLim.allow(clientIP) || !s.otpPhoneLim.allow(phoneHash) {
-		return Challenge{}, ErrRateLimited
-	}
-
-	id, err := uuid.NewV7()
+	ipOK, err := s.allowLimit(ctx, "otp_ip", clientIP, MaxAuthPerIP, s.otpIPLim)
 	if err != nil {
 		return Challenge{}, err
 	}
+	if !ipOK {
+		return Challenge{}, ErrRateLimited
+	}
+	phoneOK, err := s.allowLimit(ctx, "otp_phone", phoneHash, MaxOTPPerPhone, s.otpPhoneLim)
+	if err != nil {
+		return Challenge{}, err
+	}
+	if !phoneOK {
+		return Challenge{}, ErrRateLimited
+	}
+
 	now := s.now()
 	expiresAt := now.Add(OTPTTL)
-	matches := s.phone != "" && subtle.ConstantTimeCompare([]byte(phone), []byte(s.phone)) == 1
+	matches := s.matchesAllowedPhone(phone)
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, ch := range s.challenges {
-		if !now.Before(ch.expiresAt) || ch.used {
-			delete(s.challenges, k)
-		}
+	if s.mem != nil {
+		_ = s.mem.Sweep(ctx, now)
 	}
-	s.challenges[id] = &challenge{
-		phoneHash:    phoneHash,
-		matchesPhone: matches,
-		expiresAt:    expiresAt,
+	id, err := s.store.CreateOTPChallenge(ctx, phone, matches, expiresAt)
+	if err != nil {
+		return Challenge{}, err
 	}
 	return Challenge{ID: id, ExpiresAt: expiresAt}, nil
 }
 
 // VerifyOTP validates a one-time challenge (max 5 attempts) and issues access and refresh tokens.
-func (s *Service) VerifyOTP(challengeID uuid.UUID, code string, ip ...string) (Tokens, error) {
+func (s *Service) VerifyOTP(ctx context.Context, challengeID uuid.UUID, code string, ip ...string) (Tokens, error) {
 	clientIP := ""
 	if len(ip) > 0 {
 		clientIP = ip[0]
 	}
-	if !s.verIPLim.allow(clientIP) {
+	ipOK, err := s.allowLimit(ctx, "verify_ip", clientIP, MaxAuthPerIP, s.verIPLim)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if !ipOK {
 		return Tokens{}, ErrRateLimited
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	ch := s.challenges[challengeID]
-	if ch != nil && !s.verPhoneLim.allow(ch.phoneHash) {
-		return Tokens{}, ErrRateLimited
+	phoneHash, ok, err := s.store.ChallengePhoneHash(ctx, challengeID)
+	if err != nil {
+		return Tokens{}, err
 	}
+	if ok {
+		phoneOK, err := s.allowLimit(ctx, "verify_phone", phoneHash, MaxVerifyPerPhone, s.verPhoneLim)
+		if err != nil {
+			return Tokens{}, err
+		}
+		if !phoneOK {
+			return Tokens{}, ErrRateLimited
+		}
+	}
+
 	now := s.now()
-	if ch == nil || ch.used || !now.Before(ch.expiresAt) || ch.attempts >= MaxOTPAttempts {
-		return Tokens{}, ErrInvalidOTP
-	}
 	codeMatches := s.otpCode != "" && subtle.ConstantTimeCompare([]byte(code), []byte(s.otpCode)) == 1
-	if !ch.matchesPhone || !codeMatches {
-		ch.attempts++
-		return Tokens{}, ErrInvalidOTP
+	userID, err := s.store.VerifyOTPChallenge(ctx, challengeID, now, MaxOTPAttempts, codeMatches)
+	if err != nil {
+		return Tokens{}, err
 	}
-	ch.used = true
-	return s.issueSessionLocked(now)
+
+	refreshToken, hash, err := newRefreshToken()
+	if err != nil {
+		return Tokens{}, err
+	}
+	sid, err := s.store.CreateSession(ctx, userID, hash, now.Add(RefreshTokenTTL))
+	if err != nil {
+		return Tokens{}, err
+	}
+	return s.signTokens(sid, userID, refreshToken, now)
 }
 
 // Refresh rotates the refresh token. Reusing an old refresh token revokes the entire session.
-func (s *Service) Refresh(refreshToken string) (Tokens, error) {
-	hash := sha256.Sum256([]byte(refreshToken))
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	sid, ok := s.byRefreshHash[hash]
-	if !ok {
-		return Tokens{}, ErrUnauthorized
-	}
-	sess := s.sessions[sid]
-	if sess == nil || sess.revoked {
-		return Tokens{}, ErrUnauthorized
-	}
-	if hash != sess.currentRefreshHash {
-		sess.revoked = true
-		return Tokens{}, ErrUnauthorized
+func (s *Service) Refresh(ctx context.Context, refreshToken string) (Tokens, error) {
+	oldHash := sha256.Sum256([]byte(refreshToken))
+	newRefresh, newHash, err := newRefreshToken()
+	if err != nil {
+		return Tokens{}, err
 	}
 	now := s.now()
-	if !now.Before(sess.refreshExpiresAt) {
-		sess.revoked = true
-		return Tokens{}, ErrUnauthorized
+	sid, userID, err := s.store.RotateRefreshToken(ctx, oldHash, newHash, now, now.Add(RefreshTokenTTL))
+	if err != nil {
+		return Tokens{}, err
 	}
-	return s.rotateSessionLocked(sess, now)
+	return s.signTokens(sid, userID, newRefresh, now)
 }
 
-// VerifyAccess checks whether token is a valid, unrevoked session access JWT.
-func (s *Service) VerifyAccess(token string) bool {
-	sid, ok := s.parseAccess(token)
+// VerifyAccess checks whether token is a valid, unrevoked session access JWT and returns its user ID.
+func (s *Service) VerifyAccess(ctx context.Context, token string) (uuid.UUID, bool) {
+	sid, userID, ok := s.parseAccess(token)
 	if !ok {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sess := s.sessions[sid]
-	return sess != nil && !sess.revoked
-}
-
-// Logout revokes the session associated with the given access token, if any.
-func (s *Service) Logout(token string) {
-	sid, ok := s.parseAccess(token)
-	if !ok {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sess := s.sessions[sid]; sess != nil {
-		sess.revoked = true
-	}
-}
-
-func (s *Service) parseAccess(token string) (uuid.UUID, bool) {
-	if s.jwtSecret == "" || token == "" {
 		return uuid.Nil, false
+	}
+	active, err := s.store.SessionActive(ctx, sid, userID, s.now())
+	if err != nil || !active {
+		return uuid.Nil, false
+	}
+	return userID, true
+}
+
+// Logout revokes and removes the session associated with the given access token, if any.
+func (s *Service) Logout(ctx context.Context, token string) error {
+	sid, userID, ok := s.parseAccess(token)
+	if !ok {
+		return nil
+	}
+	return s.store.RevokeSession(ctx, sid, userID)
+}
+
+// Sweep removes expired OTP challenges and expired/revoked sessions.
+func (s *Service) Sweep(ctx context.Context) error {
+	return s.store.Sweep(ctx, s.now())
+}
+
+func (s *Service) matchesAllowedPhone(phone string) bool {
+	matched := 0
+	for _, allowed := range s.phones {
+		if allowed != "" && subtle.ConstantTimeCompare([]byte(phone), []byte(allowed)) == 1 {
+			matched = 1
+		}
+	}
+	return matched == 1
+}
+
+func (s *Service) parseAccess(token string) (uuid.UUID, uuid.UUID, bool) {
+	if s.jwtSecret == "" || token == "" {
+		return uuid.Nil, uuid.Nil, false
 	}
 	var claims jwt.RegisteredClaims
 	parsed, err := jwt.ParseWithClaims(token, &claims,
@@ -225,45 +251,27 @@ func (s *Service) parseAccess(token string) (uuid.UUID, bool) {
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		jwt.WithExpirationRequired(),
 		jwt.WithAudience(authAudience),
-		jwt.WithSubject(authSubject),
 		jwt.WithTimeFunc(s.now),
 	)
 	if err != nil || !parsed.Valid {
-		return uuid.Nil, false
+		return uuid.Nil, uuid.Nil, false
 	}
 	sid, err := uuid.Parse(claims.ID)
 	if err != nil {
-		return uuid.Nil, false
+		return uuid.Nil, uuid.Nil, false
 	}
-	return sid, true
+	userID, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, false
+	}
+	return sid, userID, true
 }
 
-func (s *Service) issueSessionLocked(now time.Time) (Tokens, error) {
-	sid, err := uuid.NewV7()
-	if err != nil {
-		return Tokens{}, err
-	}
-	sess := &session{id: sid}
-	tokens, err := s.rotateSessionLocked(sess, now)
-	if err != nil {
-		return Tokens{}, err
-	}
-	s.sessions[sid] = sess
-	return tokens, nil
-}
-
-func (s *Service) rotateSessionLocked(sess *session, now time.Time) (Tokens, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return Tokens{}, err
-	}
-	refreshToken := base64.RawURLEncoding.EncodeToString(raw)
-	hash := sha256.Sum256([]byte(refreshToken))
-
+func (s *Service) signTokens(sid, userID uuid.UUID, refreshToken string, now time.Time) (Tokens, error) {
 	accessExpiresAt := now.Add(AccessTokenTTL)
 	claims := jwt.RegisteredClaims{
-		ID:        sess.id.String(),
-		Subject:   authSubject,
+		ID:        sid.String(),
+		Subject:   userID.String(),
 		Audience:  jwt.ClaimStrings{authAudience},
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(accessExpiresAt),
@@ -272,13 +280,18 @@ func (s *Service) rotateSessionLocked(sess *session, now time.Time) (Tokens, err
 	if err != nil {
 		return Tokens{}, err
 	}
-
-	sess.currentRefreshHash = hash
-	sess.refreshExpiresAt = now.Add(RefreshTokenTTL)
-	s.byRefreshHash[hash] = sess.id
 	return Tokens{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 		ExpiresAt:    accessExpiresAt,
 	}, nil
+}
+
+func newRefreshToken() (string, [32]byte, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", [32]byte{}, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	return token, sha256.Sum256([]byte(token)), nil
 }

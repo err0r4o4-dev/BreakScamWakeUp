@@ -29,7 +29,9 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 | AI worker | Python with LiveKit Agents | Confirmed |
 | Speech to text | Deepgram Nova-3 | Confirmed as starting default, untested with Thai audio |
 | Scam analysis | 9router combo `LLM-Model`, name set through configuration | Confirmed as development default; production provider not chosen |
-| Database / cache | PostgreSQL 18 / Redis | Proposed |
+| Database | PostgreSQL 18 for accounts, sessions, and trusted contacts | Deferred (`docs/adr/0006-real-accounts.md`) |
+| SMS sign-in codes | Twilio Verify | Deferred, sign-in is simulated for now |
+| Cache | Redis | Proposed |
 
 - Do not implement a `Proposed` choice as final without user confirmation.
 - Do not introduce another framework, provider, or major dependency without user approval.
@@ -56,6 +58,18 @@ Create the directories marked planned when their phase starts.
 - A failure in analysis must not drop the call. Show that analysis is unavailable.
 - Make call and intervention commands idempotent. Do not automatically retry a request that may already have placed a call.
 - Generate primary keys as UUID v7.
+
+## Environment Variable Rules
+
+- Keep local values in the single `.env` at the repository root. Do not create `backend/.env`, `.env.dev`, or another copy.
+- Do not commit `.env` or send its values through chat, a pull request, or a screenshot. Each developer creates their own from `.env.example`.
+- When adding a backend variable, update these in the same pull request: the code that reads it, `.env.example`, `compose.yaml`, and `backend/README.md`.
+- In `.env.example`, leave secrets, phone numbers, and codes empty.
+- In `compose.yaml`, use `${NAME:-}` for an optional variable and `${NAME:?set NAME}` for a required one. Never write a secret, phone number, or code there, including as a default after `:-`.
+- Validate a variable at startup. Name the variable in the error, and never print its value.
+- Do not rename or remove an existing variable, or make an optional one required, unless the user approves.
+- Use a made-up number for `DEV_LOGIN_PHONE` and a made-up code for `DEV_OTP_CODE`. Never use a real person's number.
+- The `DEV_*` variables are for development only. Do not remove them until the user restarts the deferred real sign-in work.
 
 ## Call Safety Rules
 

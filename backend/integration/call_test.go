@@ -156,15 +156,16 @@ func TestCall(t *testing.T) {
 		t.Fatal("LIVEKIT_API_KEY and LIVEKIT_API_SECRET are not set")
 	}
 	lk := rooms.New("http://127.0.0.1:7880", "ws://127.0.0.1:7880", key, secret)
+	userID := uuid.Must(uuid.NewV7())
 	service := calls.NewService(lk, time.Now)
-	service.SetContacts(lk, []calls.Contact{{ID: uuid.New(), Name: "first"}, {ID: uuid.New(), Name: "second"}})
+	service.SetContacts(lk, userID, []calls.Contact{{ID: uuid.New(), Name: "first"}, {ID: uuid.New(), Name: "second"}})
 	go func() {
 		for range time.Tick(time.Second) {
 			_ = service.Sweep(context.Background())
 		}
 	}()
-	server := &http.Server{Handler: httpapi.New(httpapi.Config{Calls: service, UserID: uuid.New(),
-		UserToken: userToken, ContactToken: contactToken, ContactAccess: lk.ContactAccess, LiveKitKey: key, LiveKitSecret: secret, Ready: lk.Ready, Log: slog.New(slog.DiscardHandler)})}
+	server := &http.Server{Handler: httpapi.New(httpapi.Config{Calls: service, UserID: userID,
+		UserToken: userToken, ContactToken: contactToken, ContactAccess: lk.ContactAccess, LiveKitKey: key, LiveKitSecret: secret, RequireCallOwner: true, Ready: lk.Ready, Log: slog.New(slog.DiscardHandler)})}
 	listener, err := net.Listen("tcp", "127.0.0.1:8080")
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +176,7 @@ func TestCall(t *testing.T) {
 		t.Fatal("LiveKit is not ready", code)
 	}
 	call := func(t *testing.T) *peer {
-		access, err := lk.OpenAsCaller(context.Background(), rooms.CallPrefix+uuid.NewString())
+		access, err := lk.OpenAsCaller(context.Background(), rooms.CallPrefix+uuid.NewString(), userID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,7 +214,7 @@ func TestCall(t *testing.T) {
 		waitStatus(t, path, "declined")
 	})
 	t.Run("caller reconnects", func(t *testing.T) {
-		access, err := lk.OpenAsCaller(context.Background(), rooms.CallPrefix+uuid.NewString())
+		access, err := lk.OpenAsCaller(context.Background(), rooms.CallPrefix+uuid.NewString(), userID)
 		if err != nil {
 			t.Fatal(err)
 		}

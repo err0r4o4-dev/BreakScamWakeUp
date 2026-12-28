@@ -50,9 +50,17 @@ func (l *LiveKit) Access(room string, user uuid.UUID) (calls.Access, error) {
 }
 
 // OpenAsCaller creates a room and lets a development client act as the caller.
-func (l *LiveKit) OpenAsCaller(ctx context.Context, room string) (calls.Access, error) {
-	_, err := l.client.CreateRoom(ctx, &livekit.CreateRoomRequest{Name: room, MaxParticipants: 4,
-		EmptyTimeout: uint32(tokenTTL.Seconds())})
+// When an owner user ID is provided, it is stored in room metadata for the LiveKit webhook.
+func (l *LiveKit) OpenAsCaller(ctx context.Context, room string, owner ...uuid.UUID) (calls.Access, error) {
+	req := &livekit.CreateRoomRequest{Name: room, MaxParticipants: 4, EmptyTimeout: uint32(tokenTTL.Seconds())}
+	if len(owner) > 0 && owner[0] != uuid.Nil {
+		meta, err := json.Marshal(map[string]string{"userId": owner[0].String()})
+		if err != nil {
+			return calls.Access{}, err
+		}
+		req.Metadata = string(meta)
+	}
+	_, err := l.client.CreateRoom(ctx, req)
 	if err != nil {
 		return calls.Access{}, err
 	}

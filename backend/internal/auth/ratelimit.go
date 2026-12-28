@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"sync"
 	"time"
@@ -12,6 +13,11 @@ const (
 	MaxVerifyPerPhone = 10
 	MaxAuthPerIP      = 10
 )
+
+// Limiter enforces sliding-window rate limits per bucket and key (in-memory or Redis).
+type Limiter interface {
+	Allow(ctx context.Context, bucket, key string, limit int, window time.Duration) (bool, error)
+}
 
 type rateLimiter struct {
 	mu      sync.Mutex

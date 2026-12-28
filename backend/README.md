@@ -2,7 +2,9 @@
 
 Go API ที่คุมสาย ตอนนี้รับเหตุการณ์จาก LiveKit, รับสาย ปฏิเสธ วางสาย, ออก token เข้าห้อง, เริ่มและหยุดวิเคราะห์ และตัดสินระดับความเสี่ยงที่แสดง ใช้สำหรับพัฒนาในเครื่องเท่านั้น
 
-ยังไม่มี: การเข้าระบบจริง, ฐานข้อมูล, การเข้ารหัสเบอร์โทร, push, WebSocket, การแก้/พักสถานะการป้องกัน (`PATCH /v1/protection`, `/pause`, `/resume`), `/v1/line*`, `/v1/bypass-numbers*`, และการโทรหาญาติจริง (รวม `POST /v1/contacts/{contactId}/test`) หรือแบบอัตโนมัติ
+ยังไม่มี: การส่ง OTP จริงผ่าน SMS (Twilio Verify), push, WebSocket, การแก้/พักสถานะการป้องกัน (`PATCH /v1/protection`, `/pause`, `/resume`), `/v1/line*`, `/v1/bypass-numbers*`, และการโทรหาญาติจริง (รวม `POST /v1/contacts/{contactId}/test`) หรือแบบอัตโนมัติ
+
+เมื่อตั้ง `DATABASE_URL` ระบบเก็บบัญชี, OTP, session, refresh token และรายชื่อคนที่ไว้ใจใน PostgreSQL 18 (เข้ารหัสเบอร์โทรด้วย AES-256-GCM และค้นหาด้วย HMAC-SHA-256) ข้อมูลสายยังคงอยู่ในหน่วยความจำตาม [ADR-0004](../docs/adr/0004-do-not-keep-call-history.md) ถ้าไม่ตั้ง `DATABASE_URL` จะเก็บในหน่วยความจำและข้อมูลหายเมื่อ restart
 
 ## รันในเครื่อง
 
@@ -33,6 +35,28 @@ go run ./cmd/api
 | `HTTP_ADDR` | ค่าเริ่มต้น `127.0.0.1:8080` ถ้าเปิดให้เครื่องอื่นเข้าถึง token และเบอร์จะวิ่งแบบไม่เข้ารหัส |
 | `API_SPEC_PATH` | ไฟล์ OpenAPI ที่แสดงใน `/dev/docs` ค่าเริ่มต้น `../docs/openapi.yaml` (เทียบกับโฟลเดอร์ที่รันคำสั่ง) |
 | `LIVEKIT_BIND`, `LIVEKIT_NODE_IP` | ใช้กับ compose เมื่อทดสอบด้วยโทรศัพท์จริงใน LAN ยังไม่ได้ทดสอบ |
+| `POSTGRES_PASSWORD` | รหัสผ่าน PostgreSQL ใน `compose.yaml` (บังคับเมื่อใช้ Compose) |
+| `DATABASE_URL` | Connection string ของ PostgreSQL 18 (บังคับใน `compose.yaml` ถ้าไม่ตั้งตอนรันตรงจะใช้หน่วยความจำ) |
+| `PHONE_ENC_KEY` | คีย์เข้ารหัสเบอร์โทร AES-256-GCM ยาว 32 byte (64 ตัวอักษรฐานสิบหก) บังคับเมื่อตั้ง `DATABASE_URL` |
+| `PHONE_HASH_KEY` | คีย์ HMAC-SHA-256 สำหรับค้นหาเบอร์โทร ยาว 32 byte (64 ตัวอักษรฐานสิบหก) ต้องต่างจาก `PHONE_ENC_KEY` บังคับเมื่อตั้ง `DATABASE_URL` |
+| `REDIS_PASSWORD` | รหัสผ่าน Redis ใน `compose.yaml` (บังคับเมื่อใช้ Compose) |
+| `REDIS_URL` | Connection string ของ Redis สำหรับ rate limit แบบ sliding window และ `/readyz` (บังคับใน `compose.yaml` ถ้าไม่ตั้งตอนรันตรงจะใช้หน่วยความจำ) |
+| `TRUST_CLOUDFLARE_PROXY` | ค่าเริ่มต้น `false` ตั้งเป็น `true` เฉพาะเมื่อรันหลัง `cloudflared` บนเครื่องเดียวกัน เพื่ออ่าน `CF-Connecting-IP` เฉพาะคำขอจาก loopback |
+
+### Migration ฐานข้อมูล
+
+ใช้ `cmd/migrate` (Goose) เพื่อสร้างตาราง `users`, `otp_challenges`, `sessions`, `refresh_tokens` และ `trusted_contacts`:
+
+```powershell
+go run ./cmd/migrate up
+go run ./cmd/migrate status
+```
+
+สร้างคีย์ 32 byte (64 ตัวอักษรฐานสิบหก) ใน PowerShell:
+
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+```
 
 ## เอกสาร API (Scalar)
 
@@ -55,12 +79,13 @@ token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (
 
 ### เข้าระบบจำลอง (`/v1/auth/*`)
 
-ใช้ทดสอบ flow OTP และ refresh/logout ในเครื่องเท่านั้น (เก็บในหน่วยความจำ มีผู้ใช้จำลองคนเดียว และไม่ส่ง SMS จริง) เปิดใช้งานเมื่อตั้ง `JWT_SECRET`, `DEV_LOGIN_PHONE` (รูปแบบ E.164 เช่น `+66812345678`) และ `DEV_OTP_CODE` (ตัวเลข 6 หลัก) ถ้าไม่ตั้ง endpoint กลุ่มนี้จะตอบ `404`
+ใช้ทดสอบ flow OTP และ refresh/logout สำหรับพัฒนา (ไม่ส่ง SMS จริง) เปิดใช้งานเมื่อตั้งครบ `JWT_SECRET`, `DEV_LOGIN_PHONE` (เบอร์รูปแบบ E.164 คั่นด้วย `,` ได้หลายเบอร์ เช่น `+66812345678,+66891234567`) และ `DEV_OTP_CODE` (ตัวเลข 6 หลัก) ถ้าตั้งรูปแบบผิด API จะไม่เริ่มพร้อมระบุชื่อตัวแปร (ไม่พิมพ์ค่า) ถ้าตั้งไม่ครบจะปิดกลุ่มนี้และ log เตือนชื่อตัวแปรที่ขาด
 
 - `POST /v1/auth/otp` ตอบ `202` เหมือนกันทุกเบอร์ รหัสอายุ 5 นาที
-- `POST /v1/auth/otp/verify` ใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง (เบอร์อื่นเข้าระบบไม่ได้ ตอบ `422`)
-- `POST /v1/auth/refresh` ออก access token (15 นาที) และ refresh token ใหม่ (30 วัน เก็บเฉพาะ SHA-256 hash) ถ้าใช้ refresh token เก่าซ้ำจะตอบ `401` และยกเลิก session ทั้งชุด
-- `POST /v1/auth/logout` ตอบ `204` และยกเลิกทั้ง access token และ refresh token ของ session นั้นทันที
+- `POST /v1/auth/otp/verify` ใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง ยืนยันครั้งแรกสร้างบัญชีที่มี `id` เป็น UUID v7 และแยกข้อมูลรายชื่อคนที่ไว้ใจกับสายตามผู้ใช้ (เบอร์อื่นนอกรายการตอบ `422`)
+- `POST /v1/auth/refresh` ออก access token (15 นาที) และ refresh token ใหม่ (30 วัน เก็บเฉพาะ SHA-256 hash) ถ้าใช้ refresh token เก่าซ้ำจะตอบ `401` และลบ session ทั้งชุด
+- `POST /v1/auth/logout` ตอบ `204` และลบ session ทั้ง access token และ refresh token ทันที
+- เมื่อต่อ PostgreSQL 18 สายเข้าจาก `devcall` ต้องระบุเจ้าของด้วย `go run ./cmd/devcall -user <user-uuid>` ห้องที่ไม่มีเจ้าของใน metadata จะถูกปิดโดยไม่ให้สายดัง
 
 ## ทดสอบ
 

@@ -110,7 +110,7 @@ PR #22 มี 4 ภาพ ตอนนี้ต้องมี 14 ภาพ ถ�
 | `POST /v1/auth/refresh` | access token หมดอายุ | `200` ได้ token ชุดใหม่, `401` ต้องเข้าระบบใหม่ |
 | `POST /v1/auth/logout` | ออกจากระบบ | `204`, `401` |
 
-**เปิด API ในเครื่อง:** ตั้ง `JWT_SECRET`, `DEV_LOGIN_PHONE` และ `DEV_OTP_CODE` แล้วรัน backend ตาม [backend/README.md](../../backend/README.md) ถ้าไม่ตั้ง API กลุ่มนี้ตอบ `404` ตอนนี้ `compose.yaml` ยังไม่ส่ง `DEV_LOGIN_PHONE` และ `DEV_OTP_CODE` เข้า container จึงต้องรัน backend นอก Docker ไปก่อน
+**เปิด API ในเครื่อง:** ตั้ง `JWT_SECRET`, `DEV_LOGIN_PHONE` และ `DEV_OTP_CODE` แล้วรัน backend ตาม [backend/README.md](../../backend/README.md) ถ้าไม่ตั้ง API กลุ่มนี้ตอบ `404` ใช้ Docker Compose ได้เช่นกัน
 
 ### หน้าจอ
 
@@ -240,7 +240,7 @@ PR #22 มี 4 ภาพ ตอนนี้ต้องมี 14 ภาพ ถ�
 
 รูปแบบ: `- [ ] F-B1 <method> <path> | ใช้ในหน้า: ... | สถานะ: รอตอบ`
 
-- (ยังไม่มี)
+ยังไม่มี
 
 ## ถ้าไม่มี API ให้ใช้
 
