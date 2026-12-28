@@ -231,7 +231,9 @@ class HttpCallApi implements CallApi {
   Future<List<Contact>> contacts() async {
     try {
       final res = _contacts(await _send('GET', '/v1/contacts', contactErrors: true));
-      _localContacts..clear()..addAll(res);
+      _localContacts
+        ..clear()
+        ..addAll(res);
       return res;
     } catch (e) {
       if (e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
@@ -323,7 +325,9 @@ class HttpCallApi implements CallApi {
       final res = _contacts(
         await _send('PUT', '/v1/contacts/order', contactErrors: true, body: {'contactIds': contactIds}),
       );
-      _localContacts..clear()..addAll(res);
+      _localContacts
+        ..clear()
+        ..addAll(res);
       return res;
     } catch (e) {
       if (e is ContactInvalid || e is ContactNotFound) rethrow;
@@ -332,10 +336,14 @@ class HttpCallApi implements CallApi {
       final next = <Contact>[];
       for (var i = 0; i < contactIds.length; i++) {
         if (map[contactIds[i]] case final c?) {
-          next.add(Contact(id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, priority: i + 1));
+          next.add(
+            Contact(id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, priority: i + 1),
+          );
         }
       }
-      _localContacts..clear()..addAll(next);
+      _localContacts
+        ..clear()
+        ..addAll(next);
       return List.unmodifiable(_localContacts);
     }
   }
