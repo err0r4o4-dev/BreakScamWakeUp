@@ -62,13 +62,14 @@ sync_vm_files() {
   local tmpdir
   tmpdir=$(mktemp -d "$PWD/.sync.XXXXXX") || return 1
   mkdir -p "$tmpdir/docs" "$PWD/docs"
+  chmod 755 "$PWD/docs"
 
   local files=(
     "infra/vm/compose.yaml:compose.yaml:600"
     "infra/vm/deploy.sh:deploy.sh:700"
     "infra/vm/auto-deploy.sh:auto-deploy.sh:700"
-    "docs/openapi.yaml:docs/openapi.yaml:600"
-    "docs/openapi.en.yaml:docs/openapi.en.yaml:600"
+    "docs/openapi.yaml:docs/openapi.yaml:644"
+    "docs/openapi.en.yaml:docs/openapi.en.yaml:644"
   )
 
   local entry src dst mode
@@ -98,6 +99,8 @@ sync_vm_files() {
         return 1
       fi
       log "updated $dst from $commit"
+    else
+      chmod "$mode" "$dst"
     fi
   done
 
