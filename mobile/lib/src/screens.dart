@@ -5,17 +5,22 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'analysis_view.dart';
+import 'auth_api.dart';
+import 'auth_session.dart';
 import 'call_api.dart';
 import 'call_controller.dart';
 import 'contacts_screen.dart';
 import 'home_screen.dart';
+import 'login_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
 class CallApp extends StatefulWidget {
-  const CallApp(this.controller, {super.key});
+  const CallApp(this.controller, {super.key, this.authApi, this.session});
 
   final CallController controller;
+  final AuthApi? authApi;
+  final AuthSession? session;
 
   @override
   State<CallApp> createState() => _CallAppState();
@@ -26,27 +31,71 @@ class _CallAppState extends State<CallApp> {
   ThemeMode _themeMode = ThemeMode.system;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'BreakScamWakeUp',
-    theme: appTheme(Brightness.light),
-    darkTheme: appTheme(Brightness.dark),
-    themeMode: _themeMode,
-    home: ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) => switch (widget.controller.phase) {
-        CallPhase.idle => _IdleShell(
-          controller: widget.controller,
-          tabIndex: _tabIndex,
-          themeMode: _themeMode,
-          onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
-          onTabSelected: (index) => setState(() => _tabIndex = index),
-        ),
-        CallPhase.incoming => IncomingScreen(widget.controller),
-        CallPhase.connecting || CallPhase.talking => TalkingScreen(widget.controller),
-        CallPhase.helping => HelpScreen(widget.controller),
-      },
-    ),
-  );
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+    widget.session?.addListener(_onSessionChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    widget.session?.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final session = widget.session;
+    if (session != null && session.expiredWhileBusy && widget.controller.phase == CallPhase.idle) {
+      session.finishDeferredSignOut();
+    }
+  }
+
+  void _onSessionChanged() {
+    final session = widget.session;
+    if (session != null && !session.isSignedIn) {
+      widget.controller.stop();
+      if (mounted) setState(() => _tabIndex = 0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final authApi = widget.authApi;
+    final listenable = session == null ? widget.controller : Listenable.merge([widget.controller, session]);
+
+    return MaterialApp(
+      title: 'BreakScamWakeUp',
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      themeMode: _themeMode,
+      home: ListenableBuilder(
+        listenable: listenable,
+        builder: (context, _) {
+          if (session != null &&
+              authApi != null &&
+              !session.isSignedIn &&
+              widget.controller.phase == CallPhase.idle) {
+            return LoginScreen(authApi: authApi, session: session, onSignedIn: widget.controller.start);
+          }
+          return switch (widget.controller.phase) {
+            CallPhase.idle => _IdleShell(
+              controller: widget.controller,
+              tabIndex: _tabIndex,
+              themeMode: _themeMode,
+              onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+              onTabSelected: (index) => setState(() => _tabIndex = index),
+              onLogout: session?.logout,
+            ),
+            CallPhase.incoming => IncomingScreen(widget.controller),
+            CallPhase.connecting || CallPhase.talking => TalkingScreen(widget.controller),
+            CallPhase.helping => HelpScreen(widget.controller),
+          };
+        },
+      ),
+    );
+  }
 }
 
 /// Shows the 3 main tabs only while there is no call (F1 in docs/tasks/F-Todo.md).
@@ -57,6 +106,7 @@ class _IdleShell extends StatelessWidget {
     required this.themeMode,
     required this.onThemeModeChanged,
     required this.onTabSelected,
+    this.onLogout,
   });
 
   final CallController controller;
@@ -64,31 +114,58 @@ class _IdleShell extends StatelessWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final ValueChanged<int> onTabSelected;
+  final Future<void> Function()? onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    return Scaffold(
+      body: AnimatedSwitcher(
+        duration: duration,
+        child: KeyedSubtree(
+          key: ValueKey(tabIndex),
+          child: switch (tabIndex) {
+            0 => HomeScreen(controller: controller, onOpenContacts: () => onTabSelected(1)),
+            1 => ContactsScreen(controller: controller, onTabSelected: onTabSelected),
+            _ => SettingsScreen(
+              themeMode: themeMode,
+              onThemeModeChanged: onThemeModeChanged,
+              onLogout: onLogout,
+            ),
+          },
+        ),
+      ),
+      bottomNavigationBar: AppBottomBar(selectedIndex: tabIndex, onDestinationSelected: onTabSelected),
+    );
+  }
+}
+
+/// Shared 3-tab bottom navigation bar so pushed contact forms can keep it visible.
+class AppBottomBar extends StatelessWidget {
+  const AppBottomBar({super.key, required this.selectedIndex, required this.onDestinationSelected});
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Scaffold(
-      body: switch (tabIndex) {
-        0 => HomeScreen(controller: controller, onOpenContacts: () => onTabSelected(1)),
-        1 => ContactsScreen(controller: controller),
-        _ => SettingsScreen(themeMode: themeMode, onThemeModeChanged: onThemeModeChanged),
-      },
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: colors.border)),
-        ),
-        child: NavigationBar(
-          backgroundColor: colors.surface,
-          indicatorColor: colors.info,
-          selectedIndex: tabIndex,
-          onDestinationSelected: onTabSelected,
-          destinations: const [
-            NavigationDestination(icon: Icon(LucideIcons.shield), label: 'หน้าหลัก'),
-            NavigationDestination(icon: Icon(LucideIcons.users), label: 'คนที่ไว้ใจ'),
-            NavigationDestination(icon: Icon(LucideIcons.settings), label: 'ตั้งค่า'),
-          ],
-        ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.border)),
+      ),
+      child: NavigationBar(
+        backgroundColor: colors.surface,
+        indicatorColor: colors.info,
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onDestinationSelected,
+        destinations: const [
+          NavigationDestination(icon: Icon(LucideIcons.house), label: 'หน้าหลัก'),
+          NavigationDestination(icon: Icon(LucideIcons.users), label: 'คนที่ไว้ใจ'),
+          NavigationDestination(icon: Icon(LucideIcons.settings), label: 'ตั้งค่า'),
+        ],
       ),
     );
   }

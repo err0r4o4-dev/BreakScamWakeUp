@@ -68,7 +68,7 @@ Create the directories marked planned when their phase starts.
 ## Styling and Design Rules
 
 - Use the tokens in `docs/DESIGN_SYSTEM.md`. Do not hardcode colors that already have a token.
-- Preserve the minimal visual identity with `Primary Teal` `#087E8B`, `Inter`, and `IBM Plex Sans Thai`.
+- Preserve the minimal visual identity with `Primary Teal` `#087E8B`, `Inter`, and `Noto Sans Thai`.
 - Support Light, Dark, and System themes.
 - Write UI text in plain Thai. Do not expose terms such as Gateway, Transcript, or Risk Score.
 - Never use color alone to show a risk level.

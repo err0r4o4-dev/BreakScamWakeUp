@@ -13,6 +13,14 @@
 ```powershell
 cd mobile
 foreach ($p in 8080, 7880, 7881) { adb -s <device> reverse tcp:$p tcp:$p }
+flutter run -d <device>
+```
+
+เมื่อไม่ส่ง `DEV_USER_TOKEN` แอปจะเปิดหน้าเข้าสู่ระบบ (ต้องตั้ง `JWT_SECRET`, `DEV_LOGIN_PHONE` และ `DEV_OTP_CODE` ฝั่ง backend ตาม [backend/README.md](../backend/README.md)) token จะเก็บไว้ในหน่วยความจำเท่านั้น ปิดแอปแล้วต้องเข้าสู่ระบบใหม่
+
+หากต้องการข้ามหน้าเข้าสู่ระบบระหว่างพัฒนา ให้ส่ง `DEV_USER_TOKEN`:
+
+```powershell
 flutter run -d <device> "--dart-define=DEV_USER_TOKEN=$env:DEV_USER_TOKEN"
 ```
 

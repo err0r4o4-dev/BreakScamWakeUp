@@ -79,7 +79,7 @@
 ## 5. Design System
 
 - **Style:** Modern Developer + Minimal สะอาด พรีเมียม เว้นที่ว่างมาก ไม่ดูเหมือนแอปแฮกเกอร์
-- **Font:** IBM Plex Sans Thai (ไทย), Inter (อังกฤษและตัวเลข)
+- **Font:** Noto Sans Thai (ไทย), Inter (อังกฤษและตัวเลข)
 
 | Token | สี |
 |---|---|

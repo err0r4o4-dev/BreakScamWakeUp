@@ -1,5 +1,6 @@
 import 'package:breakscamwakeup/src/call_api.dart';
 import 'package:breakscamwakeup/src/call_controller.dart';
+import 'package:breakscamwakeup/src/contacts_screen.dart';
 import 'package:breakscamwakeup/src/screens.dart';
 import 'package:breakscamwakeup/src/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,4 +78,55 @@ void main() {
       expectHighRiskMessages(tester);
     });
   }
+
+  testWidgets('bottom nav labels, dialog title, and field error use Inter and Noto Sans Thai', (
+    tester,
+  ) async {
+    TextStyle resolvedStyleOf(Finder finder) {
+      final widget = tester.widget<Text>(finder);
+      final context = tester.element(finder);
+      return DefaultTextStyle.of(context).style.merge(widget.style);
+    }
+
+    void expectAppFont(String label, Finder finder) {
+      final style = resolvedStyleOf(finder);
+      expect(style.fontFamily, 'Inter', reason: '$label fontFamily');
+      expect(style.fontFamilyFallback, contains('Noto Sans Thai'), reason: '$label fontFamilyFallback');
+    }
+
+    controller = CallController(api, FakeRoom.new, FakeBackground());
+    await tester.pumpWidget(CallApp(controller));
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    await tester.pump();
+
+    expectAppFont('bottom nav home', find.text('หน้าหลัก'));
+    expectAppFont('bottom nav contacts', find.text('คนที่ไว้ใจ'));
+    expectAppFont('bottom nav settings', find.text('ตั้งค่า'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(Brightness.light),
+        home: ContactFormScreen(
+          controller: controller,
+          contact: const Contact(
+            id: 'c1',
+            name: 'แม่',
+            relationship: 'แม่',
+            phone: '+66812345678',
+            priority: 1,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextFormField).first, '');
+    await tester.tap(find.text('บันทึก'));
+    await tester.pump();
+    expectAppFont('field error', find.text('กรุณากรอกชื่อ'));
+
+    await tester.tap(find.text('ลบรายชื่อ'));
+    await tester.pumpAndSettle();
+    expectAppFont('dialog title', find.text('ลบแม่ออกจากรายชื่อไหม'));
+  });
 }
