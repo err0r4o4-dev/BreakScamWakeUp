@@ -72,6 +72,8 @@ class PrimaryButton extends StatelessWidget {
       minimumSize: const Size.fromHeight(60),
       backgroundColor: colors.primary,
       foregroundColor: colors.onPrimary,
+      disabledBackgroundColor: loading ? colors.primary : null,
+      disabledForegroundColor: loading ? colors.onPrimary : null,
       iconColor: colors.onPrimary,
       textStyle: text.labelLarge,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -81,13 +83,24 @@ class PrimaryButton extends StatelessWidget {
     final labelWidget = Text(label, textAlign: TextAlign.center);
 
     if (loading) {
-      return FilledButton(
-        onPressed: null,
-        style: style,
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.onPrimary),
+      return Semantics(
+        liveRegion: true,
+        child: FilledButton(
+          onPressed: null,
+          style: style,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.onPrimary),
+              ),
+              Flexible(child: labelWidget),
+            ],
+          ),
         ),
       );
     }

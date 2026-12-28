@@ -1,60 +1,74 @@
-# SESSION HANDOFF BRIEF
+# SESSION HANDOFF BRIEF: ตรวจงาน P-F และเตรียมทดสอบสายผ่าน LiveKit บน VM
 
-Handoff ID: HND-20261220-211624
-Timestamp: 2026-12-20 21:16:24 +07:00
-Branch/Workspace: `feature/add-phase-2` ที่ `79f8e92` (นำ origin 9 commit ยังไม่ push), `d:\!Project\BreakScamWakeUp`, working tree สะอาดก่อนเขียนไฟล์นี้
+Handoff ID: HND-20261228-222208
+Timestamp: 2026-12-28 22:22:08 +07:00
+Branch/Workspace: `develop` ที่ `0ddf149` (ตรงกับ `origin/develop` ที่ fetch ล่าสุด), `d:\!Project\BreakScamWakeUp`, ก่อนเขียนไฟล์นี้ไม่มีงานค้าง
 
-Brief ก่อนหน้า `HND-20261220-201548` และ `HND-20261220-210500` เป็นประวัติแล้ว ดูได้ด้วย `git show 0a312f9:SESSION_HANDOFF.md` และ `git show 79f8e92:SESSION_HANDOFF.md`
+Brief ก่อนหน้า `HND-20261220-211624` เป็นประวัติแล้ว ดูได้ด้วย `git show 3fc2a05:SESSION_HANDOFF.md`
 
 ## 1. Objective And Authorization
 
-Active Task ID: Phase 4 (ช่วยเหลือผู้ใช้และแยกสาย) ใน `docs/PLANS.md` สถานะ in progress
+Active Task ID: งาน P-F ใน `docs/tasks/P-F-Todo.md` (Phase 5) และการเปิด LiveKit บน VM ซึ่งยังไม่มี task ID
 
-Authorized scope: ผู้ใช้สั่งให้แก้ข้อของผู้ตรวจระดับต่ำที่ทำได้ในรอบนี้ แล้วเขียนไฟล์แจกงานเล็กให้เพื่อน การโทรหาญาติอัตโนมัติและนับถอยหลัง**ปิดไว้** ใช้ญาติจำลอง ไม่ใช้เครื่องจริง (ผู้ใช้ยังไม่มีเครื่อง) ไม่ได้อนุญาต subagent ในรอบนี้
+Authorized scope:
+
+- ทำแล้วตามคำสั่ง: ตรวจงาน P-F, เขียนงานแก้ไขให้ cherlyn5, ตรวจว่าหน้าจอครบไหม และเข้า VM ผ่าน SSH เพื่อตรวจ
+- ผู้ใช้ขอดูแนวทาง "ทาง ข" (เปิด LiveKit ออกอินเทอร์เน็ต) และได้รับแผนแล้ว **ยังไม่อนุมัติให้ลงมือ**
+- ผู้ใช้อยากเปิดแอปบน emulator กับ API บน server แต่สั่งให้คุยเรื่องสายทดสอบก่อน
 
 ## 2. Completed And Verified Work
 
-Changed Files (commit `4c2c484`, `7a47720`, `79f8e92` ทำโดยผู้ใช้ ไม่มีงานค้างที่ยังไม่ commit):
+Changed Files:
 
-- `backend/internal/calls/intervention.go`: Idempotency-Key เดิมกับ `contactId` ต่างกันคืน `ErrKeyReused` (422)
-- `backend/internal/calls/redact.go`: `LogSafe` ตัดชื่อห้องกับ UUID ออกจาก error ที่ log ใช้ใน `httpapi.unexpected` และ `cmd/api` sweep
-- เทสต์: `intervention_test.go`, `redact_test.go`, `httpapi/intervention_test.go`
-- `docs/openapi.yaml` (คำอธิบาย 422), `TODO.md`
-- `docs/TASKS_FOR_CONTRIBUTORS.md`: แจกงานเล็ก 7 งาน (B1 ถึง B3, F1 ถึง F4) พร้อมตารางสถานะและกฎ "Claude ห้ามแตะงานของเพื่อน", บรรทัดชี้ไฟล์นี้ใน `TODO.md`
+- `docs/tasks/P-F-Todo.md`: ลบ PF9 ถึง PF13 เพิ่ม PF16 (แก้บั๊ก) และ PF17 (เทสต์และเมนู dev) อยู่ใน commit `87813a9` ของผู้ใช้แล้ว
+- `SESSION_HANDOFF.md`: ไฟล์นี้ ยังไม่ commit
 
-Test Results (รันในรอบนี้ หลังแก้ backend ก่อน commit `4c2c484`):
+Test Results (รันใน session นี้ที่ `c2007c8` ไม่ได้รันซ้ำที่ HEAD ปัจจุบัน):
 
-- `backend`: `gofmt -l .` ไม่มีผลลัพธ์, `go vet ./...` ผ่าน, `go test -count=1 ./...` ผ่านทุก package
-- `docs/openapi.yaml` อ่านด้วย YAML parser ได้
-- ไม่ได้รัน: integration test กับ LiveKit (ไม่ได้แก้ call flow), `go test -race` (ไม่มี gcc), `mobile` ทุกชุด, worker, benchmark ผลเทสต์ mobile ล่าสุด (87 ผ่าน) เป็นของ session ก่อนและไม่ได้รันซ้ำ
+- ใน `mobile/`: `dart format --output=none --set-exit-if-changed lib test` ผ่าน, `flutter analyze` ไม่มีปัญหา, `flutter test` ผ่าน 189 เทสต์
+- เทสต์ชั่วคราวนอก repo ยืนยันบั๊กทุกข้อใน PF16 (ยกเว้นข้อปุ่มย้อนกลับบนจอ ซึ่งมาจากการเทียบแบบ) และไม่พบการล้นที่ 320 px ตัวอักษร 200%
+- ไม่ได้รัน: backend, worker, benchmark, integration test และการทดสอบสาย
 
 ## 3. Pending Work
 
-ดูหัวข้อ Phase 4 ใน `TODO.md` ที่ยังไม่ผ่าน: ทดสอบ 3 เครื่องและลองปุ่ม 1441/191 บนเครื่องจริง (รอเครื่อง), ตรวจอิสระซ้ำพร้อมอ่านเทสต์, ปุ่ม "ฉันปลอดภัย" ยังไม่แจ้ง backend, ตรวจ ADR-0005 กับ SIP จริง (Phase 6)
-
-ข้อของผู้ตรวจที่ยังไม่แก้และรอผู้ใช้ตัดสินใจ: นโยบายเมื่อ `Dial` หมดเวลาแต่อาจกำลังโทรอยู่, สายที่แยกแล้วล้มเหลวค้าง 10 นาที, ห้องญาติที่ญาติเข้าก่อนระบบสร้างห้อง (โค้ดลงทะเบียน attempt ก่อน `Dial` แล้ว ยังไม่ยืนยันว่าเกิดจริง)
+- งาน P-F: PF16, PF17, PF7, PF8 และ PF15 ตาม `docs/tasks/P-F-Todo.md` ผู้รับ cherlyn5
+- งาน F: `origin/fix/bug-fix` (punnanant) มีหน้าเข้าสู่ระบบ ฟอนต์ โลโก้ และ token `outline` ตอนตรวจยังไม่มี PR ลอง merge แบบไม่เขียนไฟล์แล้วไม่ชนกัน ยังไม่ได้รีวิวหรือรันเทสต์
+- หน้า A1, A2, A4 ถึง A6, D5, E3, E5, F1 และหน้าย่อยของ E4 เปิดได้จาก `mobile/lib/dev_screens.dart` เท่านั้น มีเพียง D5 ที่มีงานต่อเข้าแอป (`docs/tasks/I-Todo.md`) ที่เหลือยังไม่มีเจ้าของงาน
+- `TODO.md` บรรทัดงาน P-F ยังเขียนว่าหน้า E3, E4 และ E5 ยังไม่ได้ทำ ซึ่งไม่ตรงแล้ว ผู้ใช้ยังไม่ได้ตอบว่าให้แก้ไหม
+- งานค้างของ Phase 4 ดู `TODO.md`
 
 ## 4. Verified Decisions
 
-- งาน B1 ถึง B3 และ F1 ถึง F4 ของผู้ร่วมพัฒนาเสร็จและรีวิวแล้ว 2026-12-21 ไฟล์แจกงานถูกลบ จึงแก้ไฟล์ในขอบเขตเหล่านั้นได้ตามปกติ
-- ไม่แจกงานปุ่ม "ฉันปลอดภัย" เพราะต้องแก้ API ให้ตกลง contract กับผู้ใช้ก่อน
-- แยกสายด้วยการถอดผู้ใช้ออกจากห้องคนโทรแล้วยืนยันว่าออกแล้ว แล้วโทรญาติในห้อง `help-<uuid>` แยก (ADR-0005 สถานะ Proposed) ถ้าผู้ใช้เลือกญาติ โทรเฉพาะคนนั้น
-- โมเดลให้ความเห็นเท่านั้น Go risk policy ตัดสินทุกการกระทำ แอปเปิดแป้นโทร 1441 และ 191 ด้วย `ACTION_DIAL` ผู้ใช้กดโทรเอง
-- `flutter` ไม่อยู่ใน PATH ใช้ `C:\Users\title\develop\flutter\bin`; Gradle ใช้ `-Dorg.gradle.jvmargs=-Xmx1536m`; Python ใช้ `PYTHONUTF8=1`
-- แก้ไฟล์ด้วย Python บน Windows ต้องเปิดด้วย `newline=''` ไม่เช่นนั้นไฟล์ LF กลายเป็น CRLF
+ยังไม่มีข้อสรุปเรื่องวิธีทดสอบสาย ข้อเท็จจริงที่ตรวจแล้ว:
+
+- API บน server ตอบ `/healthz` และ `/readyz` เป็น 200 (เจอ 502 หนึ่งครั้งก่อนหน้า) แต่แอปยังคุยสายไม่ได้ เพราะ LiveKit บน VM ไม่เปิด port และตั้ง `node_ip: 127.0.0.1`
+- VM เป็น VirtualBox แบบ NAT บนเครื่องอื่นในบ้าน เข้าด้วย `ssh thirawat-vm` จาก PowerShell ผ่าน Tailscale (SSH ของ Git Bash อ่าน config ไม่ได้เพราะมี BOM) `cloudflared` เป็น container แบบ host network
+- เน็ตบ้านน่าจะไม่ติด CGNAT ดูจาก tracert ยังไม่ได้ลองเปิด port จริง
+- `deploy.sh` ใช้ `--no-recreate livekit` ค่าใหม่ของ LiveKit จึงต้องสร้าง container ใหม่ด้วยมือ
+- server ใช้ PostgreSQL ดังนั้น `devcall` ต้องระบุ `-user <uuid>`
+
+แผนทาง ข ที่เสนอ:
+
+1. แก้ `infra/vm/compose.yaml` และ `infra/vm/README.md`: สัญญาณที่ `127.0.0.1:8301`, เสียง TCP 7881 กับ UDP 7882 และตัวแปร `LIVEKIT_NODE_IP`
+2. Router และ VirtualBox Port Forwarding ส่งเฉพาะสอง port เสียง ห้ามเปิด port 22
+3. Cloudflare Tunnel เพิ่ม hostname ของ LiveKit และบล็อก `/twirp`
+4. ผู้ใช้ตั้ง `LIVEKIT_NODE_IP` และ `LIVEKIT_PUBLIC_URL` ใน `.env` บน VM เอง
+5. ทดสอบจากเน็ตนอกบ้าน
+
+ลำดับที่แนะนำ: ทดสอบสายจากคอมผู้ใช้ผ่าน SSH tunnel ก่อน (ยังไม่เคยลอง), merge `fix/bug-fix` แล้วจึงทำทาง ข
 
 ## 5. Known Failures And Limits
 
-- ยังไม่มีเสียงสรุปให้ญาติ ไม่มีการโทรจริง ใช้ญาติจำลองผ่าน `DEV_CONTACT_TOKEN`
-- ผู้ตรวจอิสระรอบแรกอ่านโค้ดอย่างเดียว ข้อที่แก้แล้วยังไม่มีใครตรวจซ้ำ ผู้ใช้สั่งว่าไม่ต้องตรวจในรอบนี้
-- `dev_contact.dart` และปุ่มโทรไม่เคยรันบนอุปกรณ์
-- ยังไม่ได้ส่งคำขอไป Deepgram หรือ 9router ยังไม่ได้วัดอัตราเตือนผิดบน test split (467 คำขอ)
-- งานฝั่ง mobile ในไฟล์แจกงาน (F1 ถึง F4) เขียนจากกฎโปรเจกต์ ไม่ได้ตรวจโค้ด mobile ว่ามีปัญหาจริง
-- ห้ามใช้กับสายจริง (ยังไม่มีเสียงแจ้งต้นสาย ความยินยอม และข้อจำกัดของ Phase 0 ถึง 3 ยังเหมือนเดิม)
-- Container `refline-*` เป็นของโปรเจกต์อื่น ห้ามแตะ
+- แอปจริงขึ้นจอว่างเมื่อรันโดยไม่ส่ง `DEV_USER_TOKEN` (ยืนยันจาก logcat)
+- ในคอมผู้ใช้ port 8080 ถูก `jobjumweb_application-fakeoidc-1` ใช้อยู่ จึงเปิด backend ในเครื่องไม่ได้ container นี้เป็นของโปรเจกต์อื่น
+- `flutter` อยู่ที่ `$HOME\develop\flutter\bin` และ `adb` อยู่ใน Android SDK `platform-tools` ทั้งคู่ไม่อยู่ใน PATH
+- ยังไม่รู้กฎ firewall บน VM (ต้องใช้รหัส sudo) และไม่รู้ค่าใน `.env` ทั้งสองที่ เพราะไม่ได้อ่าน
+- ทุกคนที่ใช้ `DEV_USER_TOKEN` ของ server เป็นผู้ใช้คนเดียวกัน
+- PR #33 merge โดยไม่มีรีวิว
+- ใช้ได้เฉพาะข้อมูลและสายจำลอง ไม่ได้เรียก Deepgram หรือ 9router ใน session นี้
 
 ## 6. Resume Boundary
 
-Next Authorized Action: รอคำสั่งใหม่ ตัวเลือกที่ทำได้โดยไม่ซ้ำกับเพื่อน: เขียนขั้นตอนทดสอบ 3 เครื่อง, สรุปทางเลือกของนโยบายที่ค้าง 2 ข้อให้ผู้ใช้เลือก, ออกแบบ contract ปุ่ม "ฉันปลอดภัย"
+Next Authorized Action: รอคำสั่งใหม่ คำถามที่ค้างคือให้เริ่มขั้นที่ 1 ของทาง ข ในเครื่อง (ยังไม่ commit และไม่แตะ VM) หรือไม่
 
-Required Approval (ตาม `CLAUDE.md` และ `AGENTS.md`): การใช้ subagent ทุกครั้ง, คำขอไป Deepgram และ 9router (รวม batch 467 คำขอ), บริการเสียเงินและการโทรจริง, เปิดการโทรอัตโนมัติ, dependency หลักใหม่, git push (เพื่อนต้อง push ก่อนจึงจะเห็นไฟล์แจกงาน), การแก้ไฟล์ในขอบเขตงานของเพื่อน
+Required Approval: แก้หรือ restart อะไรบน VM, เปิด port หรือแก้ Cloudflare, หยุด container ของโปรเจกต์อื่น, git commit และ push, ใช้ subagent, เรียก Deepgram หรือ 9router และบริการเสียเงิน การเปิด LiveKit ออกภายนอกต้องมีผู้ตรวจอิสระก่อนใช้

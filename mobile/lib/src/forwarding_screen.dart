@@ -81,47 +81,53 @@ class _ForwardingScreenState extends State<ForwardingScreen> {
     final text = Theme.of(context).textTheme;
     final stepText = 'ขั้นที่ ${_step + 1} จาก 4';
 
-    return ScreenPage(
-      actions: [
-        switch (_step) {
-          0 => PrimaryButton(
-            label: 'ถัดไป',
-            icon: LucideIcons.arrowRight,
-            onPressed: _carrier == null ? null : _next,
-          ),
-          1 => PrimaryButton(label: 'ถัดไป', icon: LucideIcons.arrowRight, onPressed: _next),
-          2 => PrimaryButton(
-            label: 'เปิดการโอนสาย',
-            icon: LucideIcons.phoneForwarded,
-            onPressed: _currentCode == null ? null : () => widget.onOpenForwarding(_currentCode!),
-          ),
-          _ => switch (widget.testStatus) {
-            ForwardingTestStatus.succeeded => PrimaryButton(
-              label: 'เสร็จสิ้น',
-              icon: LucideIcons.check,
-              onPressed: widget.onFinish,
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _step > 0) _back();
+      },
+      child: ScreenPage(
+        actions: [
+          switch (_step) {
+            0 => PrimaryButton(
+              label: 'ถัดไป',
+              icon: LucideIcons.arrowRight,
+              onPressed: _carrier == null ? null : _next,
             ),
-            ForwardingTestStatus.testing => const PrimaryButton(
-              label: 'กำลังทดสอบ',
-              loading: true,
-              onPressed: null,
+            1 => PrimaryButton(label: 'ถัดไป', icon: LucideIcons.arrowRight, onPressed: _next),
+            2 => PrimaryButton(
+              label: 'เปิดการโอนสาย',
+              icon: LucideIcons.phoneForwarded,
+              onPressed: _currentCode == null ? null : () => widget.onOpenForwarding(_currentCode!),
             ),
-            _ => PrimaryButton(label: 'โทรทดสอบ', icon: LucideIcons.phoneCall, onPressed: widget.onRunTest),
+            _ => switch (widget.testStatus) {
+              ForwardingTestStatus.succeeded => PrimaryButton(
+                label: 'เสร็จสิ้น',
+                icon: LucideIcons.check,
+                onPressed: widget.onFinish,
+              ),
+              ForwardingTestStatus.testing => const PrimaryButton(
+                label: 'กำลังทดสอบ',
+                loading: true,
+                onPressed: null,
+              ),
+              _ => PrimaryButton(label: 'โทรทดสอบ', icon: LucideIcons.phoneCall, onPressed: widget.onRunTest),
+            },
           },
-        },
-        if (_step == 2) SecondaryButton(label: 'ไปขั้นทดสอบ', onPressed: _next),
-        if (_step > 0) SecondaryButton(label: 'ย้อนกลับ', icon: LucideIcons.arrowLeft, onPressed: _back),
-        QuietTextButton(label: 'ทำทีหลัง', onPressed: widget.onDoLater),
-      ],
-      children: [
-        Semantics(liveRegion: true, child: Text(stepText, style: text.bodyMedium)),
-        switch (_step) {
-          0 => _CarrierStep(selected: _carrier, onSelected: (value) => setState(() => _carrier = value)),
-          1 => const _ExplainStep(),
-          2 => _CodeStep(carrier: _carrier, code: _currentCode, onCopyCode: widget.onCopyCode),
-          _ => _TestStep(status: widget.testStatus),
-        },
-      ],
+          QuietTextButton(label: 'ทำทีหลัง', onPressed: widget.onDoLater),
+        ],
+        children: [
+          Semantics(liveRegion: true, child: Text(stepText, style: text.bodyMedium)),
+          switch (_step) {
+            0 => _CarrierStep(selected: _carrier, onSelected: (value) => setState(() => _carrier = value)),
+            1 => const _ExplainStep(),
+            2 => _CodeStep(carrier: _carrier, code: _currentCode, onCopyCode: widget.onCopyCode),
+            _ => _TestStep(status: widget.testStatus),
+          },
+          if (_step == 2) SecondaryButton(label: 'ไปขั้นทดสอบ', onPressed: _next),
+          if (_step > 0) SecondaryButton(label: 'ย้อนกลับ', icon: LucideIcons.arrowLeft, onPressed: _back),
+        ],
+      ),
     );
   }
 }
@@ -144,29 +150,33 @@ class _CarrierStep extends StatelessWidget {
         Semantics(header: true, child: Text('เลือกค่ายมือถือของคุณ', style: text.headlineLarge)),
         Text('เพื่อแสดงขั้นตอนการตั้งค่าโอนสายที่ตรงกับซิมของคุณ', style: text.bodyLarge),
         for (final carrier in MobileCarrier.values)
-          Material(
-            color: colors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: selected == carrier ? colors.primary : colors.border,
-                width: selected == carrier ? 2 : 1,
+          Semantics(
+            button: true,
+            selected: selected == carrier,
+            child: Material(
+              color: colors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: selected == carrier ? colors.primary : colors.border,
+                  width: selected == carrier ? 2 : 1,
+                ),
               ),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => onSelected(carrier),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    Icon(
-                      selected == carrier ? LucideIcons.circleDot : LucideIcons.circle,
-                      color: selected == carrier ? colors.primary : colors.textMuted,
-                    ),
-                    Expanded(child: Text(carrier.label, style: text.titleLarge)),
-                  ],
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => onSelected(carrier),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      Icon(
+                        selected == carrier ? LucideIcons.circleDot : LucideIcons.circle,
+                        color: selected == carrier ? colors.primary : colors.textMuted,
+                      ),
+                      Expanded(child: Text(carrier.label, style: text.titleLarge)),
+                    ],
+                  ),
                 ),
               ),
             ),

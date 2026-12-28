@@ -145,6 +145,7 @@ class HttpCallApi implements CallApi {
   final String? Function() _tokenProvider;
   final Future<bool> Function()? _onUnauthorized;
   final http.Client _client;
+  final List<Contact> _localContacts = [];
 
   @override
   Future<List<Call>> list() async {
@@ -234,6 +235,7 @@ class HttpCallApi implements CallApi {
       return res;
     } catch (e) {
       if (e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
       return List.unmodifiable(_localContacts);
     }
   }
@@ -257,6 +259,7 @@ class HttpCallApi implements CallApi {
       return created;
     } catch (e) {
       if (e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
       if (_localContacts.any((c) => c.phone == phone)) throw const ContactConflict();
       final created = Contact(
         id: 'c-${_localContacts.length + 1}',
@@ -286,6 +289,7 @@ class HttpCallApi implements CallApi {
       return updated;
     } catch (e) {
       if (e is ContactConflict || e is ContactInvalid || e is ContactNotFound) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
       final idx = _localContacts.indexWhere((c) => c.id == id);
       if (idx == -1) throw const ContactNotFound();
       final current = _localContacts[idx];
@@ -308,6 +312,7 @@ class HttpCallApi implements CallApi {
       _localContacts.removeWhere((c) => c.id == id);
     } catch (e) {
       if (e is ContactNotFound || e is ContactConflict || e is ContactInvalid) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
       _localContacts.removeWhere((c) => c.id == id);
     }
   }
@@ -322,6 +327,7 @@ class HttpCallApi implements CallApi {
       return res;
     } catch (e) {
       if (e is ContactInvalid || e is ContactNotFound) rethrow;
+      if (e is http.ClientException && e.message.startsWith('HTTP ')) rethrow;
       final map = {for (final c in _localContacts) c.id: c};
       final next = <Contact>[];
       for (var i = 0; i < contactIds.length; i++) {
