@@ -80,6 +80,70 @@ void main() {
     expect(laterCalls, 1);
   });
 
+  testWidgets('all 3 permission buttons call their own callbacks', (tester) async {
+    var micCalls = 0;
+    var notifCalls = 0;
+    var contactCalls = 0;
+
+    await tester.pumpWidget(
+      _harness(
+        brightness: Brightness.light,
+        child: ConsentScreen(
+          initialStep: ConsentStep.permissions,
+          onContinue: (_) {},
+          onRequestMicrophone: () => micCalls++,
+          onRequestNotifications: () => notifCalls++,
+          onRequestContacts: () => contactCalls++,
+          onOpenSettings: () {},
+          onDoLater: () {},
+        ),
+      ),
+    );
+
+    await tester.ensureVisible(find.text('อนุญาตไมโครโฟน'));
+    await tester.tap(find.text('อนุญาตไมโครโฟน'));
+    await tester.ensureVisible(find.text('อนุญาตการแจ้งเตือน'));
+    await tester.tap(find.text('อนุญาตการแจ้งเตือน'));
+    await tester.ensureVisible(find.text('อนุญาตรายชื่อ (ไม่บังคับ)'));
+    await tester.tap(find.text('อนุญาตรายชื่อ (ไม่บังคับ)'));
+    await tester.pump();
+
+    expect(micCalls, 1);
+    expect(notifCalls, 1);
+    expect(contactCalls, 1);
+  });
+
+  testWidgets('granted microphone shows next button separate from do later', (tester) async {
+    var nextCalls = 0;
+    var laterCalls = 0;
+
+    await tester.pumpWidget(
+      _harness(
+        brightness: Brightness.light,
+        child: ConsentScreen(
+          initialStep: ConsentStep.permissions,
+          microphoneStatus: PermissionStatusView.granted,
+          notificationsStatus: PermissionStatusView.granted,
+          contactsStatus: PermissionStatusView.granted,
+          onContinue: (_) {},
+          onRequestMicrophone: () {},
+          onRequestNotifications: () {},
+          onRequestContacts: () {},
+          onOpenSettings: () {},
+          onDoLater: () => laterCalls++,
+          onNext: () => nextCalls++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('ถัดไป'));
+    await tester.tap(find.text('ทำทีหลัง'));
+    await tester.pump();
+
+    expect(nextCalls, 1);
+    expect(laterCalls, 1);
+  });
+
   for (final brightness in Brightness.values) {
     for (final step in ConsentStep.values) {
       testWidgets('A4 ($step, $brightness) fits width 320 at 200% text scale and meets guidelines', (
