@@ -44,6 +44,22 @@ void main() {
     expect(saved?.relation, 'ลูกสาว');
   });
 
+  testWidgets('tapping skip on form shows warning before calling onSkip', (tester) async {
+    var skipped = 0;
+
+    await tester.pumpWidget(
+      _harness(
+        brightness: Brightness.light,
+        child: FirstContactScreen(onSave: (_) {}, onSkip: () => skipped++),
+      ),
+    );
+
+    await tester.tap(find.text('ข้ามไปก่อน'));
+    await tester.pumpAndSettle();
+    expect(find.text('ยังไม่มีคนที่ไว้ใจ'), findsOneWidget);
+    expect(skipped, 0);
+  });
+
   testWidgets('A6-02 skip warning shows add as primary and skip as secondary', (tester) async {
     var skipped = 0;
 

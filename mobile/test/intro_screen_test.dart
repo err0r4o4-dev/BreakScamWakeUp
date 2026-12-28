@@ -94,6 +94,19 @@ void main() {
     expect(find.text('AI ช่วยฟังสายที่น่าสงสัย'), findsOneWidget);
   });
 
+  testWidgets('swiping advances to the next slide', (tester) async {
+    await tester.pumpWidget(
+      _harness(
+        brightness: Brightness.light,
+        child: IntroScreen(onFinish: () {}),
+      ),
+    );
+
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('เตือนทันทีเมื่ออาจถูกหลอก'), findsOneWidget);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('width 320 at 200% text scale ($brightness) has no overflow and meets guidelines', (
       tester,

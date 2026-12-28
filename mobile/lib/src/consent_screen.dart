@@ -40,6 +40,7 @@ class ConsentScreen extends StatefulWidget {
     required this.onRequestContacts,
     required this.onOpenSettings,
     required this.onDoLater,
+    this.onNext,
     this.microphoneStatus = PermissionStatusView.notGranted,
     this.notificationsStatus = PermissionStatusView.notGranted,
     this.contactsStatus = PermissionStatusView.notGranted,
@@ -53,6 +54,7 @@ class ConsentScreen extends StatefulWidget {
   final VoidCallback onRequestContacts;
   final VoidCallback onOpenSettings;
   final VoidCallback onDoLater;
+  final VoidCallback? onNext;
   final PermissionStatusView microphoneStatus;
   final PermissionStatusView notificationsStatus;
   final PermissionStatusView contactsStatus;
@@ -98,6 +100,7 @@ class _ConsentScreenState extends State<ConsentScreen> {
         onRequestContacts: widget.onRequestContacts,
         onOpenSettings: widget.onOpenSettings,
         onDoLater: widget.onDoLater,
+        onNext: widget.onNext,
         onBack: () => setState(() => _step = ConsentStep.consents),
       ),
     };
@@ -220,6 +223,7 @@ class _PermissionsView extends StatelessWidget {
     required this.onRequestContacts,
     required this.onOpenSettings,
     required this.onDoLater,
+    this.onNext,
     required this.onBack,
   });
 
@@ -231,15 +235,18 @@ class _PermissionsView extends StatelessWidget {
   final VoidCallback onRequestContacts;
   final VoidCallback onOpenSettings;
   final VoidCallback onDoLater;
+  final VoidCallback? onNext;
   final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final micDenied = microphoneStatus == PermissionStatusView.denied;
+    final micGranted = microphoneStatus == PermissionStatusView.granted;
 
     return ScreenPage(
       actions: [
+        if (micGranted) PrimaryButton(label: 'ถัดไป', icon: LucideIcons.arrowRight, onPressed: onNext),
         if (micDenied)
           PrimaryButton(label: 'ไปตั้งค่าเครื่อง', icon: LucideIcons.settings, onPressed: onOpenSettings),
         QuietTextButton(label: 'ทำทีหลัง', onPressed: onDoLater),
