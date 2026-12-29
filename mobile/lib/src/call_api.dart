@@ -225,8 +225,6 @@ class HttpCallApi implements CallApi {
     }
   }
 
-  final List<Contact> _localContacts = [];
-
   @override
   Future<List<Contact>> contacts() async {
     try {

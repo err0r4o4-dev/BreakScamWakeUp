@@ -60,6 +60,17 @@ wait_public() {
   wait_ready "${public_url%/}"
 }
 
+# The api container runs as non-root UID 10001 and reads bind-mounted /docs/openapi*.yaml.
+fix_docs_perms() {
+  if [ -d docs ]; then
+    chmod 755 docs
+    local f
+    for f in docs/openapi.yaml docs/openapi.en.yaml; do
+      [ -f "$f" ] && chmod 644 "$f"
+    done
+  fi
+}
+
 if [ "$1" = --undo ]; then
   [ -n "$previous" ] || fail 'no previous release is recorded'
   commit=$previous
@@ -70,6 +81,7 @@ if [ "$1" = --undo ]; then
   if [ "$image" = "$GHCR_IMAGE" ]; then
     compose pull --quiet --policy missing api
   fi
+  fix_docs_perms
   compose up -d --no-deps api
   [ "$worked" = 1 ] || current=
   record "$image" "$previous" "$current" 1
@@ -95,6 +107,7 @@ compose --profile tools run --rm --no-deps migrate || fail 'the migration failed
 
 # Recorded before replacing api so --undo works from here on.
 record "$image" "$commit" "$previous" ''
+fix_docs_perms
 compose up -d --no-deps api || fail "the API could not be started. $hint"
 wait_api || fail "the API is not ready. $hint"
 wait_public || fail "the public URL is not ready. $hint"
