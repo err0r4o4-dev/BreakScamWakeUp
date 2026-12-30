@@ -203,8 +203,8 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
@@ -218,10 +218,11 @@ class SplashScreen extends StatelessWidget {
                 spacing: 16,
                 children: [
                   logo ??
-                      CircleAvatar(
-                        radius: 48,
-                        backgroundColor: colors.info,
-                        child: Icon(LucideIcons.shield, size: 48, color: colors.action),
+                      Image.asset(
+                        isDark ? 'assets/images/logo_dark.png' : 'assets/images/logo.png',
+                        width: 72,
+                        height: 82,
+                        semanticLabel: 'โลโก้ BreakScamWakeUp',
                       ),
                   Semantics(
                     header: true,

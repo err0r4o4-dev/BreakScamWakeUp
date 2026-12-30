@@ -501,7 +501,7 @@ class _DevMenuScreen extends StatelessWidget {
     _ScreenEntry(
       code: 'A1',
       title: 'Splash (PF7)',
-      subtitle: 'แสดงชื่อแอปและ tagline (รอไฟล์โลโก้จาก F15)',
+      subtitle: 'แสดงโลโก้จริง ชื่อแอป และ tagline',
       builder: (_) => const SplashScreen(),
     ),
     _ScreenEntry(

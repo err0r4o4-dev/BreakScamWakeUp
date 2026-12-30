@@ -81,8 +81,8 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'ชื่อ'), 'ก' * 81);
-    await tester.enterText(find.widgetWithText(TextFormField, 'เบอร์โทรศัพท์'), '123');
+    await tester.enterText(find.byKey(const ValueKey('bypass_name')), 'ก' * 81);
+    await tester.enterText(find.byKey(const ValueKey('bypass_phone')), '123');
     await tester.tap(find.text('บันทึกเบอร์'));
     await tester.pump();
 
@@ -90,8 +90,8 @@ void main() {
     expect(find.text('ชื่อต้องไม่เกิน 80 ตัวอักษร'), findsOneWidget);
     expect(find.text('กรุณากรอกเบอร์โทรศัพท์ไทยให้ถูกต้อง'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'ชื่อ'), 'นิด');
-    await tester.enterText(find.widgetWithText(TextFormField, 'เบอร์โทรศัพท์'), '081-234-5678');
+    await tester.enterText(find.byKey(const ValueKey('bypass_name')), 'นิด');
+    await tester.enterText(find.byKey(const ValueKey('bypass_phone')), '081-234-5678');
     await tester.tap(find.text('บันทึกเบอร์'));
     await tester.pump();
 

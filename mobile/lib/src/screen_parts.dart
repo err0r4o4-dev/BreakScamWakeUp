@@ -117,7 +117,6 @@ class PrimaryButton extends StatelessWidget {
 }
 
 /// Secondary outlined button (height >= 56, corner radius 17).
-/// Uses [AppColors.textMuted] for the border until the `outline` token lands.
 class SecondaryButton extends StatelessWidget {
   const SecondaryButton({super.key, required this.label, required this.onPressed, this.icon});
 
@@ -133,7 +132,7 @@ class SecondaryButton extends StatelessWidget {
       minimumSize: const Size.fromHeight(56),
       foregroundColor: colors.text,
       iconColor: colors.text,
-      side: BorderSide(color: colors.textMuted, width: 1.5),
+      side: BorderSide(color: colors.outline, width: 1.5),
       textStyle: text.labelLarge,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
