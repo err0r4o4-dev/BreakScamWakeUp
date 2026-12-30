@@ -14,6 +14,7 @@ import (
 	"breakscamwakeup/backend/internal/auth"
 	"breakscamwakeup/backend/internal/calls"
 	"breakscamwakeup/backend/internal/devjwt"
+	"breakscamwakeup/backend/internal/rooms"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -275,7 +276,7 @@ func TestMultiUserIsolationAndCallOwnership(t *testing.T) {
 	secret := strings.Repeat("a", 32)
 	phoneA, phoneB, otp := "+66810000001", "+66810000002", "654321"
 	closed := []string{}
-	media := noRooms{}
+	media := noRooms{LiveKit: rooms.New("http://localhost:7880", "ws://localhost:7880", key, secret)}
 	svc := calls.NewService(closeRecorder{noRooms: media, closed: &closed}, time.Now)
 	authSvc := auth.New(auth.Config{Phones: []string{phoneA, phoneB}, OTPCode: otp, JWTSecret: secret})
 	h := New(Config{
@@ -353,6 +354,94 @@ func TestMultiUserIsolationAndCallOwnership(t *testing.T) {
 	}
 	if code, _ := do(h, "GET", "/v1/calls/"+callID, "Bearer "+tokB, ""); code != 404 {
 		t.Fatalf("User B GET User A call = %d, want 404", code)
+	}
+
+	// User B gets 404 on every call, analysis, and intervention route for User A's call.
+	for _, tc := range [][2]string{
+		{"/answer", ""},
+		{"/decline", ""},
+		{"/end", ""},
+		{"/analysis/start", ""},
+		{"/analysis/stop", ""},
+	} {
+		if code, _ := do(h, "POST", "/v1/calls/"+callID+tc[0], "Bearer "+tokB, tc[1]); code != 404 {
+			t.Fatalf("User B POST /v1/calls/{id}%s = %d, want 404", tc[0], code)
+		}
+	}
+	if code, _ := send(h, "POST", "/v1/calls/"+callID+"/interventions", tokB, "idem-key-user-b-0001", `{}`); code != 404 {
+		t.Fatalf("User B POST intervention on User A call = %d, want 404", code)
+	}
+
+	// User A answers and starts an intervention; User B gets 404 on GET /v1/interventions/{id}.
+	svc.SetDialer(media)
+	if code, _ := do(h, "POST", "/v1/calls/"+callID+"/answer", "Bearer "+tokA, ""); code != 200 {
+		t.Fatalf("User A answer = %d, want 200", code)
+	}
+	code, helpBody := send(h, "POST", "/v1/calls/"+callID+"/interventions", tokA, "idem-key-user-a-0001", `{}`)
+	if code != 202 {
+		t.Fatalf("User A start intervention = %d %v", code, helpBody)
+	}
+	helpID := helpBody.(map[string]any)["id"].(string)
+	if code, _ := do(h, "GET", "/v1/interventions/"+helpID, "Bearer "+tokB, ""); code != 404 {
+		t.Fatalf("User B GET User A intervention = %d, want 404", code)
+	}
+
+	// User B has their own active call and tries to dial User A's contactId -> rejected (cannot dial A's contact).
+	uidB, ok := authSvc.VerifyAccess(t.Context(), tokB)
+	if !ok {
+		t.Fatal("failed to read uidB")
+	}
+	if code, _ := send(h, "POST", "/v1/contacts", tokB, "", `{"name":"ญาติB","relationship":"พี่","phone":"+66890000002"}`); code != 201 {
+		t.Fatalf("POST contact B = %d", code)
+	}
+	ownedBodyB := `{"event":"participant_joined","room":{"name":"call-owned-b","metadata":"{\"userId\":\"` + uidB.String() + `\"}"},"participant":{"sid":"PB_1","identity":"caller"}}`
+	if code, _ := do(h, "POST", hook, sign(t, secret, ownedBodyB), ownedBodyB); code != 204 {
+		t.Fatalf("owned webhook B = %d", code)
+	}
+	_, callsB = do(h, "GET", "/v1/calls", "Bearer "+tokB, "")
+	callBID := callsB["items"].([]any)[0].(map[string]any)["id"].(string)
+	if code, _ := do(h, "POST", "/v1/calls/"+callBID+"/answer", "Bearer "+tokB, ""); code != 200 {
+		t.Fatalf("User B answer = %d", code)
+	}
+	if code, _ := send(h, "POST", "/v1/calls/"+callBID+"/interventions", tokB, "idem-key-user-b-0002", `{"contactId":"`+contactAID+`"}`); code == 202 {
+		t.Fatalf("User B dialed User A contact: got 202")
+	}
+
+	// First phone in DEV_LOGIN_PHONE shares in-memory account with DEV_USER_TOKEN, devtoken, and simulated calls.
+	memStore := auth.NewMemoryStore()
+	devOwnerID, err := memStore.EnsureUserByPhone(phoneA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memAuth := auth.New(auth.Config{Phones: []string{phoneA, phoneB}, OTPCode: otp, JWTSecret: secret, Store: memStore})
+	memSvc := calls.NewService(noRooms{}, time.Now)
+	memHandler := New(Config{
+		Calls:         memSvc,
+		UserID:        devOwnerID,
+		UserToken:     userToken,
+		JWTSecret:     secret,
+		Auth:          memAuth,
+		LiveKitKey:    key,
+		LiveKitSecret: secret,
+		Log:           slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	})
+	// Simulated call without metadata belongs to devOwnerID (phoneA).
+	simCallBody := event("participant_joined", "call-sim-owner", "caller")
+	if code, _ := do(memHandler, "POST", hook, sign(t, secret, simCallBody), simCallBody); code != 204 {
+		t.Fatalf("sim webhook = %d", code)
+	}
+	_, chA := do(memHandler, "POST", "/v1/auth/otp", "", `{"phone":"`+phoneA+`"}`)
+	_, tokRespA := do(memHandler, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+chA["challengeId"].(string)+`","code":"`+otp+`"}`)
+	otpTokA := tokRespA["accessToken"].(string)
+	devTok, err := devjwt.Issue(secret, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tok := range map[string]string{"otp phoneA": otpTokA, "DEV_USER_TOKEN": userToken, "devtoken": devTok} {
+		code, list := do(memHandler, "GET", "/v1/calls", "Bearer "+tok, "")
+		if code != 200 || len(list["items"].([]any)) != 1 {
+			t.Fatalf("%s did not see simulated call: code=%d list=%v", name, code, list)
+		}
 	}
 
 	// TrustCloudflareProxy honors CF-Connecting-IP only from loopback, never from external peers.

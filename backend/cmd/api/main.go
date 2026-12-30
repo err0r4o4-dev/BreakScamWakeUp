@@ -140,7 +140,16 @@ func run(log *slog.Logger) error {
 		if phoneEncRaw != "" || phoneHashRaw != "" {
 			return errors.New("DATABASE_URL is not set while PHONE_ENC_KEY or PHONE_HASH_KEY is configured")
 		}
-		devUserID = uuid.Must(uuid.NewV7())
+		memStore := auth.NewMemoryStore()
+		devOwnerPhone := defaultDevOwnerPhone
+		if len(loginPhones) > 0 {
+			devOwnerPhone = loginPhones[0]
+		}
+		devUserID, err = memStore.EnsureUserByPhone(devOwnerPhone)
+		if err != nil {
+			return err
+		}
+		authStore = memStore
 		log.Warn("using in-memory store: DATABASE_URL is not set; data will be lost on restart")
 	}
 
