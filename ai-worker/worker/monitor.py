@@ -1,6 +1,7 @@
 """Follows one call: collects what was said, asks for opinions, and reports honestly whether it can listen."""
 import asyncio
 import logging
+import math
 import time
 from dataclasses import dataclass
 
@@ -17,6 +18,7 @@ class Timing:
     between_requests: float = 3
     model_retry: float = 10
     model_retry_max: float = 60
+    retry_after_max: float = 600
     repeat_report: float = 1
     # Without the backend the user can neither see nor stop the analysis, so it must not go on.
     unreachable: float = 30
@@ -108,10 +110,13 @@ class Monitor:
             except AnalyzerDown as error:
                 log.warning("model unavailable: %s", error)
                 self._set_model_down(True)
-                wait = error.retry_after if error.retry_after is not None else retry
-                await asyncio.sleep(max(0.0, wait))
-                if error.retry_after is None:
+                retry_after = error.retry_after if error.retry_after is not None and math.isfinite(error.retry_after) else None
+                if retry_after is not None:
+                    wait = min(max(retry_after, self._timing.model_retry), self._timing.retry_after_max)
+                else:
+                    wait = retry
                     retry = min(retry * 2, self._timing.model_retry_max)
+                await asyncio.sleep(wait)
                 self._new_speech.set()
                 continue
             retry = self._timing.model_retry

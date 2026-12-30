@@ -1,5 +1,6 @@
 """Runs against fake servers on this machine. Never reaches Deepgram, a model, or the backend."""
 import asyncio
+from datetime import datetime, timezone
 import json
 import pathlib
 import re
@@ -98,6 +99,22 @@ class GatewayTest(ServerTest):
         with self.assertRaises(AnalyzerDown) as ctx_none:
             await self.gateway().analyze(TURNS)
         self.assertIsNone(ctx_none.exception.retry_after)
+
+        for raw in ("inf", "-inf", "nan"):
+            self.respond = lambda _, raw=raw: web.Response(status=429, headers={"Retry-After": raw})
+            with self.assertRaises(AnalyzerDown) as ctx_bad:
+                await self.gateway().analyze(TURNS)
+            self.assertIsNone(ctx_bad.exception.retry_after, raw)
+
+    def test_parse_retry_after_edge_cases(self):
+        now = datetime(2026, 12, 30, 12, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(analyzer.parse_retry_after("0", now=now), 0.0)
+        self.assertEqual(analyzer.parse_retry_after("-5", now=now), 0.0)
+        self.assertEqual(analyzer.parse_retry_after("Wed, 21 Oct 2015 07:28:00 GMT", now=now), 0.0)
+        self.assertEqual(analyzer.parse_retry_after("45", now=now), 45.0)
+        self.assertEqual(analyzer.parse_retry_after("3600", now=now), 3600.0)
+        for bad in ("inf", "+inf", "-inf", "Infinity", "nan", "NaN", "not-a-date", "", None):
+            self.assertIsNone(analyzer.parse_retry_after(bad, now=now), bad)
 
     async def test_refuses_a_gateway_elsewhere(self):
         with mock.patch.dict("os.environ", {"NINEROUTER_BASE_URL": "https://example.com/v1", "NINEROUTER_API_KEY": "key"}):
