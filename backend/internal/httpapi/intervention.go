@@ -1,13 +1,17 @@
 package httpapi
 
 import (
+	"context"
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	devauth "breakscamwakeup/backend/internal/auth"
 	"breakscamwakeup/backend/internal/calls"
 
 	"github.com/google/uuid"
@@ -48,6 +52,20 @@ func (a *api) contacts(w http.ResponseWriter, r *http.Request) {
 	write(w, http.StatusOK, contactListResponse(contacts))
 }
 
+func (a *api) isOwnPhone(ctx context.Context, uid uuid.UUID, phone string) (bool, error) {
+	if a.Users == nil {
+		return false, nil
+	}
+	u, err := a.Users.GetUser(ctx, uid)
+	if err != nil {
+		if errors.Is(err, devauth.ErrUnauthorized) {
+			return false, nil
+		}
+		return false, err
+	}
+	return u.Phone != "" && subtle.ConstantTimeCompare([]byte(u.Phone), []byte(phone)) == 1, nil
+}
+
 func (a *api) createContact(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name         string `json:"name"`
@@ -60,6 +78,13 @@ func (a *api) createContact(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validContactText(in.Name) || !validContactText(in.Relationship) || !e164.MatchString(in.Phone) {
 		a.problem(w, r, errInvalid)
+		return
+	}
+	if own, err := a.isOwnPhone(r.Context(), userID(r), in.Phone); err != nil {
+		a.problem(w, r, err)
+		return
+	} else if own {
+		a.problem(w, r, errOwnPhone)
 		return
 	}
 	c, priority, err := a.Calls.AddContact(r.Context(), userID(r), in.Name, in.Relationship, in.Phone)
@@ -105,6 +130,11 @@ func (a *api) updateContact(w http.ResponseWriter, r *http.Request, id uuid.UUID
 		var s string
 		if json.Unmarshal(raw.Phone, &s) != nil || !e164.MatchString(s) {
 			return errInvalid
+		}
+		if own, err := a.isOwnPhone(r.Context(), userID(r), s); err != nil {
+			return err
+		} else if own {
+			return errOwnPhone
 		}
 		phone = &s
 	}
