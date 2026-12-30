@@ -1,8 +1,14 @@
 package httpapi
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
+
+	"breakscamwakeup/backend/internal/auth"
+	"breakscamwakeup/backend/internal/calls"
 
 	"github.com/google/uuid"
 )
@@ -169,5 +175,93 @@ func TestContactsAPI(t *testing.T) {
 		if strings.Contains(logs.String(), secret) {
 			t.Fatalf("log leaked %q", secret)
 		}
+	}
+}
+
+func TestCannotAddOrUpdateOwnPhoneAsContact(t *testing.T) {
+	secret := strings.Repeat("c", 32)
+	phoneA, phoneB, otp := "+66812345678", "+66898765432", "654321"
+	mem := auth.NewMemoryStore()
+	devOwnerID, err := mem.EnsureUserByPhone(phoneA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authSvc := auth.New(auth.Config{
+		Phones:    []string{phoneA, phoneB},
+		OTPCode:   otp,
+		JWTSecret: secret,
+		Store:     mem,
+	})
+	h := New(Config{
+		Calls:     calls.NewService(noRooms{}, time.Now),
+		UserID:    devOwnerID,
+		UserToken: userToken,
+		JWTSecret: secret,
+		Auth:      authSvc,
+		Users:     mem,
+		Log:       slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	})
+
+	login := func(phone string) string {
+		t.Helper()
+		_, ch := do(h, "POST", "/v1/auth/otp", "", `{"phone":"`+phone+`"}`)
+		_, tok := do(h, "POST", "/v1/auth/otp/verify", "", `{"challengeId":"`+ch["challengeId"].(string)+`","code":"`+otp+`"}`)
+		return tok["accessToken"].(string)
+	}
+	tokA := login(phoneA)
+	tokB := login(phoneB)
+
+	const wantMsg = "ใช้เบอร์ของตัวเองเป็นคนที่ไว้ใจไม่ได้"
+
+	// POST with own phone -> 422 invalid + Thai message; list stays empty.
+	code, body := send(h, "POST", "/v1/contacts", tokA, "", `{"name":"ตัวเอง","relationship":"ฉัน","phone":"`+phoneA+`"}`)
+	if code != 422 {
+		t.Fatalf("POST own phone = %d %v, want 422", code, body)
+	}
+	errBody := body.(map[string]any)
+	if errBody["code"] != "invalid" || errBody["message"] != wantMsg {
+		t.Fatalf("POST own phone body = %v, want code=invalid message=%q", errBody, wantMsg)
+	}
+	_, list := send(h, "GET", "/v1/contacts", tokA, "", "")
+	if len(list.([]any)) != 0 {
+		t.Fatalf("contacts modified after rejected POST: %v", list)
+	}
+
+	// POST with another phone succeeds.
+	code, created := send(h, "POST", "/v1/contacts", tokA, "", `{"name":"ลูก","relationship":"ลูก","phone":"+66891112222"}`)
+	if code != 201 {
+		t.Fatalf("POST other phone = %d %v, want 201", code, created)
+	}
+	contactID := created.(map[string]any)["id"].(string)
+
+	// PATCH to own phone -> 422 invalid + Thai message; existing contact stays unchanged.
+	code, body = send(h, "PATCH", "/v1/contacts/"+contactID, tokA, "", `{"name":"เปลี่ยนชื่อ","phone":"`+phoneA+`"}`)
+	if code != 422 {
+		t.Fatalf("PATCH own phone = %d %v, want 422", code, body)
+	}
+	errBody = body.(map[string]any)
+	if errBody["code"] != "invalid" || errBody["message"] != wantMsg {
+		t.Fatalf("PATCH own phone body = %v, want code=invalid message=%q", errBody, wantMsg)
+	}
+	_, list = send(h, "GET", "/v1/contacts", tokA, "", "")
+	items := list.([]any)
+	if len(items) != 1 || items[0].(map[string]any)["phone"] != "+66891112222" || items[0].(map[string]any)["name"] != "ลูก" {
+		t.Fatalf("contacts changed after rejected PATCH: %v", items)
+	}
+
+	// PATCH to another valid phone still works.
+	code, patched := send(h, "PATCH", "/v1/contacts/"+contactID, tokA, "", `{"phone":"+66893334444"}`)
+	if code != 200 || patched.(map[string]any)["phone"] != "+66893334444" {
+		t.Fatalf("PATCH other phone = %d %v, want 200", code, patched)
+	}
+
+	// User B can add User A's phone, but cannot add User B's own phone.
+	if code, _ := send(h, "POST", "/v1/contacts", tokB, "", `{"name":"เพื่อนA","relationship":"เพื่อน","phone":"`+phoneA+`"}`); code != 201 {
+		t.Fatalf("User B POST phoneA = %d, want 201", code)
+	}
+	if code, body := send(h, "POST", "/v1/contacts", tokB, "", `{"name":"ตัวเอง","relationship":"ฉัน","phone":"`+phoneB+`"}`); code != 422 {
+		t.Fatalf("User B POST own phone = %d %v, want 422", code, body)
+	} else if m := body.(map[string]any); m["code"] != "invalid" || m["message"] != wantMsg {
+		t.Fatalf("User B POST own phone body = %v", m)
 	}
 }

@@ -31,7 +31,10 @@ const (
 	maxWorkerBytes  = 4 << 10
 )
 
-var errInvalid = errors.New("invalid request")
+var (
+	errInvalid  = errors.New("invalid request")
+	errOwnPhone = errors.New("cannot use own phone as trusted contact")
+)
 
 type Config struct {
 	Calls *calls.Service
@@ -252,6 +255,8 @@ func (a *api) problem(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, http.StatusUnauthorized)
 	case errors.Is(err, calls.ErrTooMany), errors.Is(err, devauth.ErrRateLimited):
 		fail(w, r, http.StatusTooManyRequests)
+	case errors.Is(err, errOwnPhone):
+		failMessage(w, r, http.StatusUnprocessableEntity, "ใช้เบอร์ของตัวเองเป็นคนที่ไว้ใจไม่ได้")
 	case errors.Is(err, errInvalid), errors.Is(err, devauth.ErrInvalidOTP), errors.Is(err, calls.ErrUnknownContact), errors.Is(err, calls.ErrInvalidOrder), errors.Is(err, calls.ErrKeyReused):
 		fail(w, r, http.StatusUnprocessableEntity)
 	default:
