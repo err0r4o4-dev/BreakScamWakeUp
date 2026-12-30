@@ -15,18 +15,33 @@ class SupportScreen extends StatelessWidget {
     required this.onHowToEnableAnalysis,
     required this.onManageContacts,
     required this.onHowToDisableForwarding,
+    this.onBack,
   });
 
   final VoidCallback onCheckForwarding;
   final VoidCallback onHowToEnableAnalysis;
   final VoidCallback onManageContacts;
   final VoidCallback onHowToDisableForwarding;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
 
     return ScreenPage(
+      appBar: onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                tooltip: 'ย้อนกลับ',
+                icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+                onPressed: onBack,
+              ),
+            ),
       children: [
         Semantics(header: true, child: Text('ช่วยเหลือ', style: text.headlineLarge)),
         Text('เลือกหัวข้อที่คุณต้องการตรวจสอบหรือตั้งค่า', style: text.bodyLarge),
