@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func newTestService(t *testing.T) (*Service, *time.Time) {
@@ -254,5 +256,87 @@ func TestLogoutRevokesAndDeletesSessionImmediately(t *testing.T) {
 	}
 	if len(s.mem.sessions) != 0 || len(s.mem.byRefreshHash) != 0 {
 		t.Fatalf("all sessions should be cleaned up: sessions=%d hashes=%d", len(s.mem.sessions), len(s.mem.byRefreshHash))
+	}
+}
+
+func TestMultiAccountCreationReuseAndConcurrency(t *testing.T) {
+	ctx := context.Background()
+	mem := NewMemoryStore()
+	phoneA, phoneB := "+66810000001", "+66810000002"
+	// Pre-register phoneA as the dev owner (matches cmd/api in-memory mode).
+	ownerID, err := mem.EnsureUserByPhone(phoneA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ownerID.Version() != 7 {
+		t.Fatalf("ownerID version = %d, want 7", ownerID.Version())
+	}
+
+	s := New(Config{
+		Phones:    []string{phoneA, phoneB},
+		OTPCode:   "123456",
+		JWTSecret: strings.Repeat("s", 32),
+		Store:     mem,
+	})
+
+	// First and second OTP login for phoneA both yield ownerID (UUID v7).
+	for i := range 2 {
+		ch, err := s.RequestOTP(ctx, phoneA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok, err := s.VerifyOTP(ctx, ch.ID, "123456")
+		if err != nil {
+			t.Fatal(err)
+		}
+		uid, ok := s.VerifyAccess(ctx, tok.AccessToken)
+		if !ok || uid != ownerID {
+			t.Fatalf("login %d for phoneA = (%v, %v), want (%v, true)", i+1, uid, ok, ownerID)
+		}
+	}
+
+	// Two concurrent OTP verifications for a brand-new phoneB must create a single UUID v7 account.
+	ch1, err := s.RequestOTP(ctx, phoneB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch2, err := s.RequestOTP(ctx, phoneB)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	ids := make([]uuid.UUID, 2)
+	errs := make([]error, 2)
+	challenges := []uuid.UUID{ch1.ID, ch2.ID}
+	for i := range 2 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			tok, err := s.VerifyOTP(ctx, challenges[i], "123456")
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			uid, ok := s.VerifyAccess(ctx, tok.AccessToken)
+			if !ok {
+				errs[i] = ErrUnauthorized
+				return
+			}
+			ids[i] = uid
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent verify %d failed: %v", i, err)
+		}
+	}
+	if ids[0] != ids[1] || ids[0].Version() != 7 || ids[0] == ownerID {
+		t.Fatalf("concurrent phoneB accounts = %v, owner=%v", ids, ownerID)
 	}
 }

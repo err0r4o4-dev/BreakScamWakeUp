@@ -40,7 +40,8 @@ type memSession struct {
 	refreshExpiresAt   time.Time
 }
 
-type memoryStore struct {
+// MemoryStore is an in-memory implementation of Store for local development and tests.
+type MemoryStore struct {
 	mu            sync.Mutex
 	usersByPhone  map[string]uuid.UUID
 	challenges    map[uuid.UUID]*memChallenge
@@ -48,8 +49,9 @@ type memoryStore struct {
 	byRefreshHash map[[32]byte]uuid.UUID
 }
 
-func newMemoryStore() *memoryStore {
-	return &memoryStore{
+// NewMemoryStore creates an empty in-memory auth store.
+func NewMemoryStore() *MemoryStore {
+	return &MemoryStore{
 		usersByPhone:  make(map[string]uuid.UUID),
 		challenges:    make(map[uuid.UUID]*memChallenge),
 		sessions:      make(map[uuid.UUID]*memSession),
@@ -57,7 +59,7 @@ func newMemoryStore() *memoryStore {
 	}
 }
 
-func (m *memoryStore) EnsureUserByPhone(phone string) (uuid.UUID, error) {
+func (m *MemoryStore) EnsureUserByPhone(phone string) (uuid.UUID, error) {
 	key := hashPhoneKey(phone)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -72,7 +74,7 @@ func (m *memoryStore) EnsureUserByPhone(phone string) (uuid.UUID, error) {
 	return id, nil
 }
 
-func (m *memoryStore) CreateOTPChallenge(_ context.Context, phone string, matchesAllowed bool, expiresAt time.Time) (uuid.UUID, error) {
+func (m *MemoryStore) CreateOTPChallenge(_ context.Context, phone string, matchesAllowed bool, expiresAt time.Time) (uuid.UUID, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return uuid.Nil, err
@@ -88,7 +90,7 @@ func (m *memoryStore) CreateOTPChallenge(_ context.Context, phone string, matche
 	return id, nil
 }
 
-func (m *memoryStore) ChallengePhoneHash(_ context.Context, challengeID uuid.UUID) (string, bool, error) {
+func (m *MemoryStore) ChallengePhoneHash(_ context.Context, challengeID uuid.UUID) (string, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ch := m.challenges[challengeID]
@@ -98,7 +100,7 @@ func (m *memoryStore) ChallengePhoneHash(_ context.Context, challengeID uuid.UUI
 	return ch.phoneHash, true, nil
 }
 
-func (m *memoryStore) VerifyOTPChallenge(_ context.Context, challengeID uuid.UUID, now time.Time, maxAttempts int, codeMatches bool) (uuid.UUID, error) {
+func (m *MemoryStore) VerifyOTPChallenge(_ context.Context, challengeID uuid.UUID, now time.Time, maxAttempts int, codeMatches bool) (uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -122,7 +124,7 @@ func (m *memoryStore) VerifyOTPChallenge(_ context.Context, challengeID uuid.UUI
 	return id, nil
 }
 
-func (m *memoryStore) CreateSession(_ context.Context, userID uuid.UUID, refreshHash [32]byte, refreshExpiresAt time.Time) (uuid.UUID, error) {
+func (m *MemoryStore) CreateSession(_ context.Context, userID uuid.UUID, refreshHash [32]byte, refreshExpiresAt time.Time) (uuid.UUID, error) {
 	sid, err := uuid.NewV7()
 	if err != nil {
 		return uuid.Nil, err
@@ -140,7 +142,7 @@ func (m *memoryStore) CreateSession(_ context.Context, userID uuid.UUID, refresh
 	return sid, nil
 }
 
-func (m *memoryStore) RotateRefreshToken(_ context.Context, oldHash, newHash [32]byte, now, newExpiresAt time.Time) (uuid.UUID, uuid.UUID, error) {
+func (m *MemoryStore) RotateRefreshToken(_ context.Context, oldHash, newHash [32]byte, now, newExpiresAt time.Time) (uuid.UUID, uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -164,7 +166,7 @@ func (m *memoryStore) RotateRefreshToken(_ context.Context, oldHash, newHash [32
 	return sid, sess.userID, nil
 }
 
-func (m *memoryStore) SessionActive(_ context.Context, sessionID, userID uuid.UUID, now time.Time) (bool, error) {
+func (m *MemoryStore) SessionActive(_ context.Context, sessionID, userID uuid.UUID, now time.Time) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	sess := m.sessions[sessionID]
@@ -178,7 +180,7 @@ func (m *memoryStore) SessionActive(_ context.Context, sessionID, userID uuid.UU
 	return true, nil
 }
 
-func (m *memoryStore) RevokeSession(_ context.Context, sessionID, userID uuid.UUID) error {
+func (m *MemoryStore) RevokeSession(_ context.Context, sessionID, userID uuid.UUID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if sess := m.sessions[sessionID]; sess != nil && sess.userID == userID {
@@ -187,7 +189,7 @@ func (m *memoryStore) RevokeSession(_ context.Context, sessionID, userID uuid.UU
 	return nil
 }
 
-func (m *memoryStore) Sweep(_ context.Context, now time.Time) error {
+func (m *MemoryStore) Sweep(_ context.Context, now time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for k, ch := range m.challenges {
@@ -203,7 +205,7 @@ func (m *memoryStore) Sweep(_ context.Context, now time.Time) error {
 	return nil
 }
 
-func (m *memoryStore) deleteSessionLocked(sess *memSession) {
+func (m *MemoryStore) deleteSessionLocked(sess *memSession) {
 	for _, h := range sess.refreshHashes {
 		delete(m.byRefreshHash, h)
 	}

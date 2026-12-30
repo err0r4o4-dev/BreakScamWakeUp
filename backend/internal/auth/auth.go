@@ -59,7 +59,7 @@ type Service struct {
 	jwtSecret   string
 	now         func() time.Time
 	store       Store
-	mem         *memoryStore
+	mem         *MemoryStore
 	limiter     Limiter
 	otpPhoneLim *rateLimiter
 	otpIPLim    *rateLimiter
@@ -77,10 +77,12 @@ func New(cfg Config) *Service {
 		phones = []string{cfg.Phone}
 	}
 	st := cfg.Store
-	var mem *memoryStore
+	var mem *MemoryStore
 	if st == nil {
-		mem = newMemoryStore()
+		mem = NewMemoryStore()
 		st = mem
+	} else if m, ok := st.(*MemoryStore); ok {
+		mem = m
 	}
 	return &Service{
 		phones:      phones,
