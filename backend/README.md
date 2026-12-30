@@ -85,6 +85,7 @@ token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (
 - `POST /v1/auth/otp/verify` ใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง ยืนยันครั้งแรกสร้างบัญชีที่มี `id` เป็น UUID v7 และแยกข้อมูลรายชื่อคนที่ไว้ใจกับสายตามผู้ใช้ (เบอร์อื่นนอกรายการตอบ `422`) เบอร์แรกใน `DEV_LOGIN_PHONE` เป็นเจ้าของสายจำลองและเป็นผู้ใช้ของ `DEV_USER_TOKEN` กับ `devtoken` (เมื่อไม่ตั้ง `DATABASE_URL` บัญชีและ session เก็บในหน่วยความจำและหายเมื่อ restart)
 - `POST /v1/auth/refresh` ออก access token (15 นาที) และ refresh token ใหม่ (30 วัน เก็บเฉพาะ SHA-256 hash) ถ้าใช้ refresh token เก่าซ้ำจะตอบ `401` และลบ session ทั้งชุด
 - `POST /v1/auth/logout` ตอบ `204` และลบ session ทั้ง access token และ refresh token ทันที
+- `GET /v1/me` และ `PATCH /v1/me` แสดงข้อมูลบัญชี (`id` เป็น UUID v7, `phoneMasked` แสดงเฉพาะ 4 ตัวท้าย, `displayName` เริ่มต้นเป็น `null`) และแก้ชื่อได้ (1 ถึง 80 ตัวอักษร) แยกตามผู้ใช้ (เมื่อไม่ตั้ง `DATABASE_URL` เก็บในหน่วยความจำและหายเมื่อ restart)
 - เมื่อต่อ PostgreSQL 18 สายเข้าจาก `devcall` ต้องระบุเจ้าของด้วย `go run ./cmd/devcall -user <user-uuid>` ห้องที่ไม่มีเจ้าของใน metadata จะถูกปิดโดยไม่ให้สายดัง
 
 ## ทดสอบ
