@@ -1,4 +1,3 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screen_parts.dart';
@@ -6,9 +5,8 @@ import 'theme.dart';
 
 /// E4-13: About app screen (PF13).
 ///
-/// Accepts [logo] from outside (same pattern as `SplashScreen`) so F15's logo
-/// asset can be reused without duplicating files. [version] is shown only when
-/// provided.
+/// Reuses F15's logo asset by default (matching `SplashScreen`). [logo] can be
+/// overridden from outside. [version] is shown only when provided.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.logo, this.version});
 
@@ -19,6 +17,7 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasVersion = version != null && version!.trim().isNotEmpty;
 
     return ScreenPage(
@@ -26,10 +25,11 @@ class AboutScreen extends StatelessWidget {
         Center(
           child:
               logo ??
-              CircleAvatar(
-                radius: 44,
-                backgroundColor: colors.info,
-                child: Icon(LucideIcons.shield, size: 44, color: colors.action),
+              Image.asset(
+                isDark ? 'assets/images/logo_dark.png' : 'assets/images/logo.png',
+                width: 64,
+                height: 72,
+                semanticLabel: 'โลโก้ BreakScamWakeUp',
               ),
         ),
         Semantics(

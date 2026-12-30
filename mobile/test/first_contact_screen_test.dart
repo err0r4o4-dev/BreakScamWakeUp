@@ -26,16 +26,16 @@ void main() {
 
     expect(find.text('เลือกจากรายชื่อ'), findsNothing);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'ชื่อ'), 'นิด');
-    await tester.enterText(find.widgetWithText(TextFormField, 'เบอร์โทรศัพท์'), '123');
-    await tester.enterText(find.widgetWithText(TextFormField, 'ความสัมพันธ์'), 'ลูกสาว');
+    await tester.enterText(find.byKey(const ValueKey('first_contact_name')), 'นิด');
+    await tester.enterText(find.byKey(const ValueKey('first_contact_phone')), '123');
+    await tester.enterText(find.byKey(const ValueKey('first_contact_relation')), 'ลูกสาว');
     await tester.tap(find.text('เพิ่มคนที่ไว้ใจ'));
     await tester.pump();
 
     expect(saved, isNull);
     expect(find.text('กรุณากรอกเบอร์โทรศัพท์ไทยให้ถูกต้อง'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'เบอร์โทรศัพท์'), '081-234-5678');
+    await tester.enterText(find.byKey(const ValueKey('first_contact_phone')), '081-234-5678');
     await tester.tap(find.text('เพิ่มคนที่ไว้ใจ'));
     await tester.pump();
 

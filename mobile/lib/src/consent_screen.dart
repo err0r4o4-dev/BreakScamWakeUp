@@ -182,12 +182,11 @@ class _ConsentTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
             children: [
-              // Uses textMuted for the unchecked border until the `outline` token lands.
               ExcludeSemantics(
                 child: Checkbox(
                   value: value,
                   onChanged: (next) => onChanged(next ?? false),
-                  side: BorderSide(color: colors.textMuted, width: 1.5),
+                  side: BorderSide(color: colors.outline, width: 1.5),
                   activeColor: colors.primary,
                   checkColor: colors.onPrimary,
                 ),

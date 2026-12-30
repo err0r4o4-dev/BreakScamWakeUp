@@ -18,7 +18,6 @@ class FirstContactDraft {
 ///
 /// Reuses [toThaiE164] from `contacts_screen.dart` without duplicating the rule.
 /// "เลือกจากรายชื่อ" is intentionally hidden because it requires extra permission.
-/// Uses `AppColors.textMuted` for input borders until the `outline` token lands.
 class FirstContactScreen extends StatefulWidget {
   const FirstContactScreen({
     super.key,
@@ -100,10 +99,26 @@ class _FirstContactScreenState extends State<FirstContactScreen> {
       );
     }
 
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: colors.textMuted),
-    );
+    InputDecoration fieldDecoration({required IconData icon, String? hint}) {
+      final border = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colors.outline),
+      );
+      return InputDecoration(
+        hintText: hint,
+        errorStyle: text.bodyLarge?.copyWith(color: colors.critical),
+        errorMaxLines: 3,
+        filled: true,
+        fillColor: colors.surface,
+        prefixIcon: Icon(icon, size: 22, color: colors.action),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: border.copyWith(borderSide: BorderSide(color: colors.primary, width: 2)),
+        errorBorder: border.copyWith(borderSide: BorderSide(color: colors.critical, width: 1.5)),
+        focusedErrorBorder: border.copyWith(borderSide: BorderSide(color: colors.critical, width: 2)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      );
+    }
 
     return ScreenPage(
       actions: [
@@ -119,42 +134,56 @@ class _FirstContactScreenState extends State<FirstContactScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
             children: [
-              TextFormField(
-                controller: _name,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(labelText: 'ชื่อ', border: border, enabledBorder: border),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'กรุณากรอกชื่อ' : null,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Text('ชื่อ', style: text.bodyLarge),
+                  TextFormField(
+                    key: const ValueKey('first_contact_name'),
+                    controller: _name,
+                    textInputAction: TextInputAction.next,
+                    decoration: fieldDecoration(icon: LucideIcons.user, hint: 'เช่น นิด'),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'กรุณากรอกชื่อ' : null,
+                  ),
+                ],
               ),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: 'เบอร์โทรศัพท์',
-                  hintText: '081-234-5678',
-                  border: border,
-                  enabledBorder: border,
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'กรุณากรอกเบอร์โทรศัพท์';
-                  }
-                  if (toThaiE164(v.trim()) == null) {
-                    return 'กรุณากรอกเบอร์โทรศัพท์ไทยให้ถูกต้อง';
-                  }
-                  return null;
-                },
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Text('เบอร์โทรศัพท์', style: text.bodyLarge),
+                  TextFormField(
+                    key: const ValueKey('first_contact_phone'),
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.next,
+                    decoration: fieldDecoration(icon: LucideIcons.phone, hint: '081-234-5678'),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return 'กรุณากรอกเบอร์โทรศัพท์';
+                      }
+                      if (toThaiE164(v.trim()) == null) {
+                        return 'กรุณากรอกเบอร์โทรศัพท์ไทยให้ถูกต้อง';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
               ),
-              TextFormField(
-                controller: _relation,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: 'ความสัมพันธ์',
-                  hintText: 'เช่น ลูกสาว, หลานชาย',
-                  border: border,
-                  enabledBorder: border,
-                ),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'กรุณากรอกความสัมพันธ์' : null,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Text('ความสัมพันธ์', style: text.bodyLarge),
+                  TextFormField(
+                    key: const ValueKey('first_contact_relation'),
+                    controller: _relation,
+                    textInputAction: TextInputAction.done,
+                    decoration: fieldDecoration(icon: LucideIcons.users, hint: 'เช่น ลูกสาว, หลานชาย'),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'กรุณากรอกความสัมพันธ์' : null,
+                  ),
+                ],
               ),
             ],
           ),
