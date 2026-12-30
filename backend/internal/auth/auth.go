@@ -233,6 +233,12 @@ func (s *Service) Sweep(ctx context.Context) error {
 	return s.store.Sweep(ctx, s.now())
 }
 
+// UserStore returns the backing store as a UserStore if supported.
+func (s *Service) UserStore() UserStore {
+	us, _ := s.store.(UserStore)
+	return us
+}
+
 func (s *Service) matchesAllowedPhone(phone string) bool {
 	matched := 0
 	for _, allowed := range s.phones {

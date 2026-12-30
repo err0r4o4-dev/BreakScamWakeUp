@@ -18,6 +18,7 @@ const otpRetention = 24 * time.Hour
 
 var (
 	_ auth.Store         = (*PostgresStore)(nil)
+	_ auth.UserStore     = (*PostgresStore)(nil)
 	_ calls.ContactStore = (*PostgresStore)(nil)
 )
 
@@ -80,6 +81,67 @@ func (s *PostgresStore) EnsureUserByPhone(ctx context.Context, phone string) (uu
 		LIMIT 1
 	`, enc, hash).Scan(&id)
 	return id, err
+}
+
+// GetUser fetches the account profile for id.
+func (s *PostgresStore) GetUser(ctx context.Context, id uuid.UUID) (auth.User, error) {
+	var (
+		phoneEnc    []byte
+		displayName *string
+		createdAt   time.Time
+	)
+	err := s.pool.QueryRow(ctx, `
+		SELECT phone_enc, display_name, created_at
+		FROM users
+		WHERE id = $1
+	`, id).Scan(&phoneEnc, &displayName, &createdAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.User{}, auth.ErrUnauthorized
+	}
+	if err != nil {
+		return auth.User{}, err
+	}
+	phone, err := s.cipher.Decrypt(phoneEnc)
+	if err != nil {
+		return auth.User{}, err
+	}
+	return auth.User{
+		ID:          id,
+		DisplayName: displayName,
+		Phone:       phone,
+		CreatedAt:   createdAt.UTC(),
+	}, nil
+}
+
+// UpdateDisplayName updates display_name for id and returns the updated profile.
+func (s *PostgresStore) UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName string) (auth.User, error) {
+	var (
+		phoneEnc  []byte
+		savedName *string
+		createdAt time.Time
+	)
+	err := s.pool.QueryRow(ctx, `
+		UPDATE users
+		SET display_name = $2, updated_at = now()
+		WHERE id = $1
+		RETURNING phone_enc, display_name, created_at
+	`, id, displayName).Scan(&phoneEnc, &savedName, &createdAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.User{}, auth.ErrUnauthorized
+	}
+	if err != nil {
+		return auth.User{}, err
+	}
+	phone, err := s.cipher.Decrypt(phoneEnc)
+	if err != nil {
+		return auth.User{}, err
+	}
+	return auth.User{
+		ID:          id,
+		DisplayName: savedName,
+		Phone:       phone,
+		CreatedAt:   createdAt.UTC(),
+	}, nil
 }
 
 // --- auth.Store ---

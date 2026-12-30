@@ -42,6 +42,8 @@ type Config struct {
 	JWTSecret string
 	// Auth enables /v1/auth/* endpoints for development sign-in when configured.
 	Auth *devauth.Service
+	// Users backs /v1/me. If nil, falls back to Auth.UserStore() or an in-memory store for UserID.
+	Users devauth.UserStore
 	// ContactToken is for the device that plays a trusted contact. Without it those routes do not exist.
 	ContactToken              string
 	ContactAccess             func(room string) (calls.Access, error)
@@ -64,6 +66,14 @@ type (
 type api struct{ Config }
 
 func New(cfg Config) http.Handler {
+	if cfg.Users == nil && cfg.Auth != nil {
+		cfg.Users = cfg.Auth.UserStore()
+	}
+	if cfg.Users == nil {
+		mem := devauth.NewMemoryStore()
+		mem.EnsureUserWithID(cfg.UserID, "")
+		cfg.Users = mem
+	}
 	a := &api{cfg}
 	r := chi.NewRouter()
 	r.Use(a.observe)
@@ -80,6 +90,11 @@ func New(cfg Config) http.Handler {
 			r.With(a.requireUser()).Post("/logout", a.logout)
 		})
 	}
+	r.Route("/v1/me", func(r chi.Router) {
+		r.Use(a.requireUser())
+		r.Get("/", a.getMe)
+		r.Patch("/", a.updateMe)
+	})
 	r.Route("/v1/calls", func(r chi.Router) {
 		r.Use(a.requireUser())
 		r.Get("/", a.list)

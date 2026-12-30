@@ -8,6 +8,29 @@ import (
 	"github.com/google/uuid"
 )
 
+// User is the authenticated account profile returned by /v1/me.
+type User struct {
+	ID          uuid.UUID
+	DisplayName *string
+	Phone       string
+	CreatedAt   time.Time
+}
+
+// UserStore reads and updates user account profiles.
+type UserStore interface {
+	GetUser(ctx context.Context, id uuid.UUID) (User, error)
+	UpdateDisplayName(ctx context.Context, id uuid.UUID, displayName string) (User, error)
+}
+
+// MaskPhone masks a phone number so only the last 4 characters are visible (e.g. "••••5678").
+func MaskPhone(phone string) string {
+	runes := []rune(phone)
+	if len(runes) <= 4 {
+		return "••••"
+	}
+	return "••••" + string(runes[len(runes)-4:])
+}
+
 // Store persists users, OTP challenges, sessions, and refresh token hashes.
 type Store interface {
 	CreateOTPChallenge(ctx context.Context, phone string, matchesAllowed bool, expiresAt time.Time) (uuid.UUID, error)
@@ -25,11 +48,19 @@ type Store interface {
 }
 
 type memChallenge struct {
+	phone        string
 	phoneHash    string
 	matchesPhone bool
 	expiresAt    time.Time
 	attempts     int
 	used         bool
+}
+
+type memUser struct {
+	id          uuid.UUID
+	phone       string
+	displayName *string
+	createdAt   time.Time
 }
 
 type memSession struct {
@@ -40,9 +71,10 @@ type memSession struct {
 	refreshExpiresAt   time.Time
 }
 
-// MemoryStore is an in-memory implementation of Store for local development and tests.
+// MemoryStore is an in-memory implementation of Store and UserStore for local development and tests.
 type MemoryStore struct {
 	mu            sync.Mutex
+	users         map[uuid.UUID]*memUser
 	usersByPhone  map[string]uuid.UUID
 	challenges    map[uuid.UUID]*memChallenge
 	sessions      map[uuid.UUID]*memSession
@@ -52,6 +84,7 @@ type MemoryStore struct {
 // NewMemoryStore creates an empty in-memory auth store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
+		users:         make(map[uuid.UUID]*memUser),
 		usersByPhone:  make(map[string]uuid.UUID),
 		challenges:    make(map[uuid.UUID]*memChallenge),
 		sessions:      make(map[uuid.UUID]*memSession),
@@ -71,7 +104,56 @@ func (m *MemoryStore) EnsureUserByPhone(phone string) (uuid.UUID, error) {
 		return uuid.Nil, err
 	}
 	m.usersByPhone[key] = id
+	m.users[id] = &memUser{id: id, phone: phone, createdAt: time.Now().UTC()}
 	return id, nil
+}
+
+// EnsureUserWithID registers a fixed user ID in memory (used by tests that supply a static Config.UserID).
+func (m *MemoryStore) EnsureUserWithID(id uuid.UUID, phone string) {
+	if id == uuid.Nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.users[id]; !ok {
+		m.users[id] = &memUser{id: id, phone: phone, createdAt: time.Now().UTC()}
+	}
+}
+
+func (m *MemoryStore) GetUser(_ context.Context, id uuid.UUID) (User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.users[id]
+	if u == nil {
+		return User{}, ErrUnauthorized
+	}
+	return u.snapshot(), nil
+}
+
+func (m *MemoryStore) UpdateDisplayName(_ context.Context, id uuid.UUID, displayName string) (User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.users[id]
+	if u == nil {
+		return User{}, ErrUnauthorized
+	}
+	name := displayName
+	u.displayName = &name
+	return u.snapshot(), nil
+}
+
+func (u *memUser) snapshot() User {
+	var name *string
+	if u.displayName != nil {
+		v := *u.displayName
+		name = &v
+	}
+	return User{
+		ID:          u.id,
+		DisplayName: name,
+		Phone:       u.phone,
+		CreatedAt:   u.createdAt,
+	}
 }
 
 func (m *MemoryStore) CreateOTPChallenge(_ context.Context, phone string, matchesAllowed bool, expiresAt time.Time) (uuid.UUID, error) {
@@ -83,6 +165,7 @@ func (m *MemoryStore) CreateOTPChallenge(_ context.Context, phone string, matche
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.challenges[id] = &memChallenge{
+		phone:        phone,
 		phoneHash:    phoneHash,
 		matchesPhone: matchesAllowed,
 		expiresAt:    expiresAt,
@@ -121,6 +204,7 @@ func (m *MemoryStore) VerifyOTPChallenge(_ context.Context, challengeID uuid.UUI
 		return uuid.Nil, err
 	}
 	m.usersByPhone[ch.phoneHash] = id
+	m.users[id] = &memUser{id: id, phone: ch.phone, createdAt: now.UTC()}
 	return id, nil
 }
 

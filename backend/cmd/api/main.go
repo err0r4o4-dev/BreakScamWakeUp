@@ -95,6 +95,7 @@ func run(log *slog.Logger) error {
 		pgStore          *store.PostgresStore
 		redisStore       *store.RedisStore
 		authStore        auth.Store
+		userStore        auth.UserStore
 		authLimiter      auth.Limiter
 		devUserID        uuid.UUID
 		requireCallOwner bool
@@ -135,6 +136,7 @@ func run(log *slog.Logger) error {
 			return errors.New("ensure development user in database (run migrate up first)")
 		}
 		authStore = pgStore
+		userStore = pgStore
 		requireCallOwner = true
 	} else {
 		if phoneEncRaw != "" || phoneHashRaw != "" {
@@ -150,6 +152,7 @@ func run(log *slog.Logger) error {
 			return err
 		}
 		authStore = memStore
+		userStore = memStore
 		log.Warn("using in-memory store: DATABASE_URL is not set; data will be lost on restart")
 	}
 
@@ -212,6 +215,7 @@ func run(log *slog.Logger) error {
 			UserToken:            env["DEV_USER_TOKEN"],
 			JWTSecret:            jwtSecret,
 			Auth:                 authService,
+			Users:                userStore,
 			ContactToken:         contactToken,
 			ContactAccess:        lk.ContactAccess,
 			LiveKitKey:           env["LIVEKIT_API_KEY"],
