@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screen_parts.dart';
@@ -8,10 +9,11 @@ import 'theme.dart';
 /// Reuses F15's logo asset by default (matching `SplashScreen`). [logo] can be
 /// overridden from outside. [version] is shown only when provided.
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key, this.logo, this.version});
+  const AboutScreen({super.key, this.logo, this.version, this.onBack});
 
   final Widget? logo;
   final String? version;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +23,18 @@ class AboutScreen extends StatelessWidget {
     final hasVersion = version != null && version!.trim().isNotEmpty;
 
     return ScreenPage(
+      appBar: onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                tooltip: 'ย้อนกลับ',
+                icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+                onPressed: onBack,
+              ),
+            ),
       children: [
         Center(
           child:
