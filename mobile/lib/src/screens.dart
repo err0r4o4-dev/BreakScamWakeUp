@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'after_call_screen.dart';
 import 'analysis_view.dart';
 import 'call_api.dart';
 import 'call_controller.dart';
@@ -34,19 +35,82 @@ class _CallAppState extends State<CallApp> {
     home: ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) => switch (widget.controller.phase) {
-        CallPhase.idle => _IdleShell(
-          controller: widget.controller,
-          tabIndex: _tabIndex,
-          themeMode: _themeMode,
-          onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
-          onTabSelected: (index) => setState(() => _tabIndex = index),
-        ),
+        CallPhase.idle =>
+          widget.controller.afterCall != null
+              ? _AfterCallHost(controller: widget.controller)
+              : _IdleShell(
+                  controller: widget.controller,
+                  tabIndex: _tabIndex,
+                  themeMode: _themeMode,
+                  onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+                  onTabSelected: (index) => setState(() => _tabIndex = index),
+                ),
         CallPhase.incoming => IncomingScreen(widget.controller),
         CallPhase.connecting || CallPhase.talking => TalkingScreen(widget.controller),
         CallPhase.helping => HelpScreen(widget.controller),
       },
     ),
   );
+}
+
+/// Hosts D5 (AfterCallScreen) with only in-memory data and shows a fallback notice if the dialer cannot open.
+class _AfterCallHost extends StatelessWidget {
+  const _AfterCallHost({required this.controller});
+
+  final CallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = controller.afterCall!;
+    final failedNumber = controller.dialerErrorNumber;
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+
+    return Column(
+      children: [
+        if (failedNumber != null)
+          Material(
+            color: colors.mediumFill,
+            child: SafeArea(
+              bottom: false,
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: colors.border)),
+                  ),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Icon(LucideIcons.phoneOutgoing, size: 20, color: colors.medium),
+                      Expanded(
+                        child: Text(
+                          'เปิดแป้นโทรไม่สำเร็จ กรุณากดโทร $failedNumber เอง',
+                          style: text.bodyLarge?.copyWith(color: colors.medium),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: AfterCallScreen(
+            callerNumber: summary.callerNumber,
+            duration: summary.duration,
+            reasons: summary.reasons,
+            trustedContactName: summary.trustedContactName,
+            onCallHotline1441: () => unawaited(controller.callHotline('1441')),
+            onBackHome: controller.dismissAfterCall,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Shows the 3 main tabs only while there is no call (F1 in docs/tasks/F-Todo.md).

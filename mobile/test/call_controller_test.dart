@@ -597,5 +597,78 @@ void main() {
       await c.refresh();
       expect((c.warning, background.vibrating), (false, false));
     });
+
+    test('leaving a help call stores an in-memory summary for D5 and clears it on dismiss', () async {
+      api.reasons = ['money_request', 'fear'];
+      await critical();
+      await c.refresh(); // fetches tactics
+      await c.requestHelp();
+      await see(HelpStatus.connected);
+      await c.hangUp();
+
+      expect(c.phase, CallPhase.idle);
+      expect(c.afterCall, isNotNull);
+      expect(c.afterCall!.callerNumber, '02-XXX-XXXX');
+      expect(c.afterCall!.trustedContactName, 'ลูก');
+      expect(c.afterCall!.reasons, ['ขอให้โอนหรือจ่ายเงิน', 'ทำให้คุณตกใจกลัว']);
+      expect(c.afterCall!.duration, isNotNull);
+
+      c.dismissAfterCall();
+      expect(c.afterCall, isNull);
+    });
+
+    test('call ending on its own during help also stores the D5 summary', () async {
+      await critical();
+      api.helpStartError = const CallGone();
+      await c.requestHelp();
+
+      expect(c.phase, CallPhase.idle);
+      expect(c.afterCall, isNotNull);
+      expect(c.afterCall!.callerNumber, '02-XXX-XXXX');
+      expect(c.afterCall!.trustedContactName, 'ลูก');
+    });
+
+    test('leaving after help failed also stores the D5 summary', () async {
+      await critical();
+      await c.requestHelp();
+      await see(HelpStatus.failed);
+      await c.hangUp();
+
+      expect(c.phase, CallPhase.idle);
+      expect(c.afterCall, isNotNull);
+      expect(c.afterCall!.callerNumber, '02-XXX-XXXX');
+      expect(c.afterCall!.duration, isNull);
+    });
+
+    test('leaving a normal call does not create a D5 summary', () async {
+      await talk();
+      await c.hangUp();
+      expect(c.phase, CallPhase.idle);
+      expect(c.afterCall, isNull);
+    });
+
+    test('a new incoming call clears the D5 summary immediately', () async {
+      await critical();
+      await c.requestHelp();
+      await c.hangUp();
+      expect(c.afterCall, isNotNull);
+
+      api.calls = [const Call(id: 'call-2', callerPhone: '08-XXX-XXXX', active: false)];
+      await c.refresh();
+
+      expect(c.phase, CallPhase.incoming);
+      expect(c.afterCall, isNull);
+    });
+
+    test('callHotline records the failed number when the dialer cannot open', () async {
+      final dialer = FakeDialer()..error = Exception('no dialer');
+      c = CallController(api, FakeRoom.new, background, dialer: dialer);
+      await c.callHotline('1441');
+      expect(c.dialerErrorNumber, '1441');
+
+      dialer.error = null;
+      await c.callHotline('1441');
+      expect(c.dialerErrorNumber, isNull);
+    });
   });
 }

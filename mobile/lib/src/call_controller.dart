@@ -12,6 +12,36 @@ enum CallPhase { idle, incoming, connecting, talking, helping }
 
 enum CallNotice { microphone, failed, ended, lost, moved }
 
+/// In-memory summary shown on D5 after leaving a help call (ADR-0004).
+/// Never persisted or logged; cleared when D5 closes or a new call arrives.
+class AfterCallSummary {
+  const AfterCallSummary({
+    this.callerNumber,
+    this.duration,
+    this.reasons = const [],
+    this.trustedContactName,
+  });
+
+  final String? callerNumber;
+  final String? duration;
+  final List<String> reasons;
+  final String? trustedContactName;
+}
+
+const _reasonLabels = {
+  'impersonate_authority': 'อาจแอบอ้างเป็นเจ้าหน้าที่',
+  'impersonate_relative': 'อาจแอบอ้างเป็นคนรู้จัก',
+  'fear': 'ทำให้คุณตกใจกลัว',
+  'urgency': 'เร่งให้ตัดสินใจ',
+  'secrecy': 'ห้ามบอกคนอื่น',
+  'isolation': 'ไม่ให้คุณปรึกษาใคร',
+  'trust_building': 'ตีสนิทให้คุณไว้ใจ',
+  'money_request': 'ขอให้โอนหรือจ่ายเงิน',
+  'credential_request': 'ขอรหัสหรือข้อมูลส่วนตัว',
+  'remote_access': 'ให้ติดตั้งแอปหรือกดลิงก์',
+  'investment_offer': 'ชวนลงทุน',
+};
+
 /// Owns the one call on screen. It polls because push is not built yet.
 class CallController extends ChangeNotifier {
   CallController(
@@ -63,6 +93,13 @@ class CallController extends ChangeNotifier {
 
   /// The last request may or may not have reached the backend.
   bool helpUnreachable = false;
+
+  /// In-memory summary for D5 after leaving a help call. Null outside D5.
+  AfterCallSummary? afterCall;
+
+  /// Non-null when opening the device dialer failed for that hotline number.
+  String? dialerErrorNumber;
+
   String? _helpKey;
   Risk _warned = Risk.unknown;
 
@@ -105,7 +142,11 @@ class CallController extends ChangeNotifier {
       if (latest != null) await _followHelp(latest);
     } else if (phase == CallPhase.idle || phase == CallPhase.incoming) {
       final next = calls.where((c) => !_left.contains(c.id)).firstOrNull;
-      if (next != null && next.id != call?.id) notice = null;
+      if (next != null && next.id != call?.id) {
+        notice = null;
+        afterCall = null;
+        dialerErrorNumber = null;
+      }
       // These tell the user to press a button that is leaving the screen.
       if (next == null && notice != null && notice != CallNotice.lost) notice = CallNotice.ended;
       call = next;
@@ -248,11 +289,22 @@ class CallController extends ChangeNotifier {
 
   /// The user taps a hotline. A phone that cannot open its dialer leaves the number on screen to dial by hand.
   Future<void> callHotline(String number) async {
+    dialerErrorNumber = null;
     try {
       await dialer.dial(number);
     } catch (_) {
       // The number stays on screen.
+      dialerErrorNumber = number;
     }
+    _changed();
+  }
+
+  /// Closes D5 and clears its in-memory summary immediately (ADR-0004).
+  void dismissAfterCall() {
+    if (afterCall == null && dialerErrorNumber == null) return;
+    afterCall = null;
+    dialerErrorNumber = null;
+    _changed();
   }
 
   bool get canGetHelp => contacts.isNotEmpty && phase == CallPhase.talking;
@@ -479,6 +531,10 @@ class CallController extends ChangeNotifier {
 
   void _finish(Call target, CallNotice? reason) {
     if (call?.id != target.id) return;
+    if (phase == CallPhase.helping) {
+      afterCall = _buildAfterCallSummary(target);
+      dialerErrorNumber = null;
+    }
     _closeRoom();
     _bestEffort(_background.release());
     _clearWarning();
@@ -488,6 +544,23 @@ class CallController extends ChangeNotifier {
     talkingSince = null;
     weak = muted = speaker = false;
     _changed();
+  }
+
+  AfterCallSummary _buildAfterCallSummary(Call target) {
+    final since = talkingSince;
+    String? duration;
+    if (since != null) {
+      final totalSeconds = DateTime.now().difference(since).inSeconds;
+      final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+      final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+      duration = '$minutes:$seconds';
+    }
+    return AfterCallSummary(
+      callerNumber: target.callerPhone,
+      duration: duration,
+      reasons: List.unmodifiable(tactics.map((t) => _reasonLabels[t]).nonNulls),
+      trustedContactName: contactName,
+    );
   }
 
   void _backToIncoming(Call target, CallNotice reason) {
@@ -517,6 +590,8 @@ class CallController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     call = null; // stops a pending rejoin
+    afterCall = null;
+    dialerErrorNumber = null;
     _timer?.cancel();
     _closeRoom();
     _bestEffort(_background.release());

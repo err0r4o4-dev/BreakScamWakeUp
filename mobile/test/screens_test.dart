@@ -463,4 +463,133 @@ void main() {
       }
     });
   }
+
+  group('after call screen (D5)', () {
+    const child = Contact(id: 'c-1', name: 'ลูก');
+
+    Future<void> startHelp(
+      WidgetTester tester, {
+      String? callerPhone = '02-XXX-XXXX',
+      List<String> reasons = const ['money_request'],
+    }) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      api.contactList = [child];
+      await show(tester);
+      await see(tester, Call(id: 'call-1', callerPhone: callerPhone, active: false));
+      await controller.answer();
+      await tester.pump();
+      api.reasons = reasons;
+      await see(
+        tester,
+        Call(
+          id: 'call-1',
+          callerPhone: callerPhone,
+          active: true,
+          analysis: Analysis.active,
+          risk: Risk.critical,
+        ),
+      );
+      await tester.tap(find.text('ออกจากสายและโทรหาลูก'));
+      await tester.pump();
+    }
+
+    testWidgets('shows D5 after hanging up a help call and clears data on back home', (tester) async {
+      await startHelp(tester);
+      api.helpState = const Help(id: 'help-1', status: HelpStatus.connected, contactId: 'c-1');
+      await controller.refresh();
+      await tester.pump();
+
+      await tester.tap(find.text('วางสาย'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('คุณออกจากสายแล้ว'), findsOneWidget);
+      await tester.tap(find.text('ไม่ได้ให้'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('สรุปสายล่าสุด'), findsOneWidget);
+      expect(find.textContaining('02-XXX-XXXX'), findsOneWidget);
+      expect(find.text('ขอให้โอนหรือจ่ายเงิน'), findsOneWidget);
+      expect(find.textContaining('ลูก'), findsOneWidget);
+
+      await tester.tap(find.text('กลับหน้าหลัก'));
+      await tester.pumpAndSettle();
+
+      expect(controller.afterCall, isNull);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('shows D5 when call ends on its own during help and hides missing fields', (tester) async {
+      api.helpStartError = const CallGone();
+      await startHelp(tester, callerPhone: null, reasons: const []);
+      await tester.pumpAndSettle();
+
+      expect(find.text('คุณออกจากสายแล้ว'), findsOneWidget);
+      await tester.tap(find.text('ไม่ได้ให้'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('สรุปสายล่าสุด'), findsNothing);
+      expect(find.textContaining('02-XXX-XXXX'), findsNothing);
+    });
+
+    testWidgets('shows D5 after hanging up when trusted contact could not be reached', (tester) async {
+      await startHelp(tester);
+      api.helpState = const Help(id: 'help-1', status: HelpStatus.failed, contactId: 'c-1');
+      await controller.refresh();
+      await tester.pump();
+
+      await tester.tap(find.text('วางสาย'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('คุณออกจากสายแล้ว'), findsOneWidget);
+    });
+
+    testWidgets('normal call hang up does not show D5', (tester) async {
+      await talk(tester);
+      await tester.tap(find.text('วางสาย'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('คุณออกจากสายแล้ว'), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('D5 1441 button uses dialer and shows the number if dialer cannot open', (tester) async {
+      await startHelp(tester);
+      await tester.tap(find.text('วางสาย'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('ใช่ ให้ไปแล้ว'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('โทรสายด่วน 1441'));
+      await tester.pump();
+      expect(dialer.numbers, ['1441']);
+
+      dialer.error = Exception('no dialer');
+      await tester.tap(find.text('โทรสายด่วน 1441'));
+      await tester.pump();
+      expect(find.textContaining('เปิดแป้นโทรไม่สำเร็จ'), findsOneWidget);
+      expect(find.textContaining('1441'), findsWidgets);
+    });
+
+    testWidgets('new incoming call while D5 is open appears immediately and can be answered', (tester) async {
+      await startHelp(tester);
+      await tester.tap(find.text('วางสาย'));
+      await tester.pumpAndSettle();
+      expect(find.text('คุณออกจากสายแล้ว'), findsOneWidget);
+
+      api.calls = [const Call(id: 'call-2', callerPhone: '08-XXX-XXXX', active: false)];
+      await controller.refresh();
+      await tester.pumpAndSettle();
+
+      expect(find.text('คุณออกจากสายแล้ว'), findsNothing);
+      expect(find.text('08-XXX-XXXX'), findsOneWidget);
+      expect(find.text('รับสาย').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('รับสาย'));
+      await tester.pump();
+      expect(controller.phase, CallPhase.talking);
+    });
+  });
 }
