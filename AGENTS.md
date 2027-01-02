@@ -4,7 +4,7 @@
 
 - Build a mobile app that analyzes forwarded phone calls in real time, warns the user about likely scams, and connects the user to a trusted contact.
 - The first version covers phone calls only. Do not add LINE, Messenger, WhatsApp, or video support unless the user approves a scope change.
-- The repository contains documents, the Phase 1 detection benchmark, and the Phase 2 and 3 call backend, AI worker, and Android app for local development. Do not describe a planned component as implemented.
+- The repository contains documents, the Phase 1 detection benchmark, the Phase 2 and 3 call backend, AI worker, and Android app for local development, and a team dev/staging deployment of the backend. Do not describe a planned component as implemented.
 - Keep changes focused on the current task. Do not add speculative features.
 
 ## Development Workflow
@@ -29,9 +29,9 @@ Record a decision that is costly to reverse as a new file in `docs/adr/`. Do not
 | AI worker | Python with LiveKit Agents | Confirmed |
 | Speech to text | Deepgram Nova-3 | Confirmed as starting default, untested with Thai audio |
 | Scam analysis | 9router combo `LLM-Model`, name set through configuration | Confirmed as development default; production provider not chosen |
-| Database | PostgreSQL 18 for accounts, sessions, and trusted contacts | Deferred (`docs/adr/0006-real-accounts.md`) |
+| Database | PostgreSQL 18 for accounts, sessions, and trusted contacts | Implemented for development (`docs/adr/0006-real-accounts.md`) |
 | SMS sign-in codes | Twilio Verify | Deferred, sign-in is simulated for now |
-| Cache | Redis | Proposed |
+| Cache | Redis for rate limiting | Implemented for development; production use not confirmed |
 
 - Do not implement a `Proposed` choice as final without user confirmation.
 - Do not introduce another framework, provider, or major dependency without user approval.
@@ -43,11 +43,22 @@ Create the directories marked planned when their phase starts.
 - `docs/`: product, architecture, API, security, and design documents.
 - `docs/openapi.yaml`: source of truth for the HTTP API.
 - `docs/adr/`: architecture decision records.
-- `mobile/`: Flutter app, Android only, with the incoming-call, in-call, and risk warning screens. Read `mobile/README.md` before running it.
-- `backend/`: Go API, call control, and the risk policy in `internal/risk/`. Read `backend/README.md` before running it.
+- `mobile/`: Flutter app, Android only, with the incoming-call, in-call, and risk warning screens. Read `mobile/README.md` before changing it.
+- `backend/`: Go API, call control, and the risk policy in `internal/risk/`. Read `backend/README.md` before changing it.
 - `ai-worker/benchmark/`: synthetic conversations and the offline scoring script. Never use the `test` split to tune prompts.
-- `ai-worker/worker/`: Python speech-to-text and analysis worker. It runs the prompt in `ai-worker/benchmark/prompts/`. Read `ai-worker/README.md` before running it.
-- `infra/compose.yaml`: local LiveKit server. Deployment files are planned.
+- `ai-worker/worker/`: Python speech-to-text and analysis worker. It runs the prompt in `ai-worker/benchmark/prompts/`. Read `ai-worker/README.md` before changing it.
+- `compose.yaml`: local stack with PostgreSQL, Redis, migrations, LiveKit, and the backend. It does not run the AI worker.
+- `infra/compose.yaml`: LiveKit server only, for the integration tests.
+- `infra/vm/`: team dev/staging deployment for synthetic data only. Read `infra/vm/README.md` before changing it.
+
+## Running the Project
+
+- Follow the run steps in `README.md`. It is the only run guide; link to it instead of repeating it.
+- Start the backend stack only with `docker compose up --build -d` from the repository root.
+- Write run commands that work unchanged in PowerShell, CMD, and Bash. Do not add shell-specific run scripts.
+- Use `infra/compose.yaml` only for the integration tests. Run `docker compose down` first because both stacks use the same project name and ports.
+- Get approval before running the AI worker against real providers, because analysis uses Deepgram credit and 9router quota.
+- When a run step changes, update `README.md` in the same pull request.
 
 ## Backend and AI Rules
 

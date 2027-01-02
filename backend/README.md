@@ -8,25 +8,7 @@ Go API ที่คุมสาย ตอนนี้รับเหตุกา
 
 ## รันในเครื่อง
 
-สำหรับการเปิด Backend ผ่าน Docker Compose ให้ดู [คู่มือที่โฟลเดอร์หลัก](../README.md#รันในเครื่องด้วย-docker-compose) ซึ่งรวม LiveKit และมีคำสั่ง `devcall` ใน container ด้วย
-
-### รัน Go บนเครื่องโดยตรง
-
-ต้องมี Go 1.27 และ Docker ค่าลับสร้างใหม่ใน environment ของหน้าต่างนี้ ไม่บันทึกลงไฟล์
-
-```powershell
-cd backend
-$env:APP_ENV = 'development'
-$env:LIVEKIT_API_KEY = 'devkey'
-$env:LIVEKIT_API_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-$env:DEV_USER_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-docker compose -f ../infra/compose.yaml up -d
-go run ./cmd/api
-```
-
-จำลองสายเข้า: เปิดหน้าต่างใหม่ด้วย `Start-Process pwsh` จากหน้าต่างเดิมก่อนรัน API เพื่อให้ได้ค่าชุดเดียวกัน แล้วรัน `go run ./cmd/devcall` จะได้ URL และ token ของฝั่งคนโทร สายเริ่มดังเมื่อ client ใช้ token นั้นเข้าห้อง ห้ามนำ token ไปวางในเว็บภายนอก
-
-หยุด LiveKit: `docker compose -f ../infra/compose.yaml down`
+ดู[วิธีรันโปรเจกต์](../README.md#วิธีรันโปรเจกต์) ที่โฟลเดอร์หลัก ใช้วิธีนั้นวิธีเดียว ส่วนการจำลองสายเข้าอยู่ใน [mobile/README.md](../mobile/README.md#คุยกันสองเครื่อง)
 
 | ตัวแปร | ค่า |
 |---|---|
@@ -45,17 +27,10 @@ go run ./cmd/api
 
 ### Migration ฐานข้อมูล
 
-ใช้ `cmd/migrate` (Goose) เพื่อสร้างตาราง `users`, `otp_challenges`, `sessions`, `refresh_tokens` และ `trusted_contacts`:
+`docker compose up` รัน `cmd/migrate` (Goose) ให้ทุกครั้งก่อนเปิด backend เพื่อสร้างตาราง `users`, `otp_challenges`, `sessions`, `refresh_tokens` และ `trusted_contacts` ดูสถานะได้ด้วย:
 
-```powershell
-go run ./cmd/migrate up
-go run ./cmd/migrate status
-```
-
-สร้างคีย์ 32 byte (64 ตัวอักษรฐานสิบหก) ใน PowerShell:
-
-```powershell
-[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+```text
+docker compose run --rm migrate migrate status
 ```
 
 ## เอกสาร API (Scalar)
@@ -72,8 +47,7 @@ go run ./cmd/migrate status
 ใช้ทดสอบเท่านั้น ไม่ใช่ระบบ login: ไม่มี refresh token และยกเลิก token ก่อนหมดอายุไม่ได้ `DEV_USER_TOKEN` แบบเดิมยังใช้ได้
 
 1. ใส่ `JWT_SECRET` (สุ่ม อย่างน้อย 32 ตัวอักษร ต่างจากค่าลับอื่น) ใน `.env` ที่โฟลเดอร์หลัก
-2. ใช้ Docker Compose: `docker compose up --build -d` แล้ว `docker compose exec backend devtoken`
-3. รัน Go โดยตรง: ตั้ง `JWT_SECRET` ใน environment ก่อนรัน API แล้วรัน `go run ./cmd/devtoken` ในหน้าต่างที่มีค่าเดียวกัน
+2. รัน `docker compose up --build -d` แล้ว `docker compose exec -T backend devtoken`
 
 token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (ไม่เกิน `24h`) นำไปใส่ช่อง `JWT` ใน `/dev/docs` หรือ header `Authorization: Bearer <token>` ใช้กับ route ของผู้ใช้เท่านั้น ไม่ใช้กับ `/dev/v1/contact-call` เปลี่ยน `JWT_SECRET` แล้ว restart เพื่อยกเลิกทุก token
 
@@ -85,7 +59,7 @@ token อายุ 15 นาที ปรับได้ด้วย `-ttl 8h` (
 - `POST /v1/auth/otp/verify` ใช้ได้ครั้งเดียว ผิดได้ 5 ครั้ง ยืนยันครั้งแรกสร้างบัญชีที่มี `id` เป็น UUID v7 และแยกข้อมูลรายชื่อคนที่ไว้ใจกับสายตามผู้ใช้ (เบอร์อื่นนอกรายการตอบ `422`)
 - `POST /v1/auth/refresh` ออก access token (15 นาที) และ refresh token ใหม่ (30 วัน เก็บเฉพาะ SHA-256 hash) ถ้าใช้ refresh token เก่าซ้ำจะตอบ `401` และลบ session ทั้งชุด
 - `POST /v1/auth/logout` ตอบ `204` และลบ session ทั้ง access token และ refresh token ทันที
-- เมื่อต่อ PostgreSQL 18 สายเข้าจาก `devcall` ต้องระบุเจ้าของด้วย `go run ./cmd/devcall -user <user-uuid>` ห้องที่ไม่มีเจ้าของใน metadata จะถูกปิดโดยไม่ให้สายดัง
+- เมื่อต่อ PostgreSQL 18 สายเข้าจาก `devcall` ต้องระบุเจ้าของด้วย `-user <user-uuid>` ห้องที่ไม่มีเจ้าของใน metadata จะถูกปิดโดยไม่ให้สายดัง
 
 ## ทดสอบ
 
@@ -100,11 +74,34 @@ go test ./...
 docker run --rm -v "${PWD}/backend:/repo/backend" -v "${PWD}/docs:/repo/docs" -w /repo/backend golang:1.27 go test -race ./internal/...
 ```
 
-Integration test ให้สอง client ส่งเสียงหากันผ่าน LiveKit จริง ต้องเปิด LiveKit ไว้ ใช้ค่าลับชุดเดียวกัน และปิด `cmd/api` ก่อนเพราะใช้ port 8080 เหมือนกัน:
+### Integration test
 
-```powershell
-go test -tags integration -count=1 ./integration/
-```
+ให้สอง client ส่งเสียงหากันผ่าน LiveKit จริง ใช้เฉพาะ LiveKit จาก `infra/compose.yaml` และเปิด API เองที่ port 8080 จึงต้องหยุดระบบหลักก่อน
+
+1. รัน `docker compose down` จากโฟลเดอร์หลัก
+2. เปิดหน้าต่างใหม่ แล้วตั้งค่าลับชั่วคราว โดยสุ่ม `LIVEKIT_API_SECRET` ด้วยคำสั่งใน [README หลัก](../README.md#วิธีรันโปรเจกต์) อย่าโหลด `.env` ในหน้าต่างนี้ เพราะ `DATABASE_URL` และ `REDIS_URL` ใช้ได้เฉพาะใน Compose
+
+   PowerShell:
+
+   ```powershell
+   $env:LIVEKIT_API_KEY = 'devkey'
+   $env:LIVEKIT_API_SECRET = '<ค่าที่สุ่ม>'
+   ```
+
+   Bash:
+
+   ```bash
+   export LIVEKIT_API_KEY=devkey
+   export LIVEKIT_API_SECRET='<ค่าที่สุ่ม>'
+   ```
+
+3. เปิด LiveKit แล้วรันเทสต์จากโฟลเดอร์ `backend`:
+
+   ```text
+   docker compose -f ../infra/compose.yaml up -d
+   go test -tags integration -count=1 ./integration/
+   docker compose -f ../infra/compose.yaml down
+   ```
 
 ## พฤติกรรมของการวิเคราะห์
 
@@ -114,9 +111,9 @@ go test -tags integration -count=1 ./integration/
 
 ## ขอความช่วยเหลือ (ญาติจำลอง)
 
-- จัดการรายชื่อคนที่ไว้ใจได้ผ่าน `/v1/contacts` (เพิ่ม แก้ไข ลบ และเรียงลำดับ `PUT /v1/contacts/order`) โดยเก็บในหน่วยความจำและข้อมูลหายเมื่อ restart
+- จัดการรายชื่อคนที่ไว้ใจได้ผ่าน `/v1/contacts` (เพิ่ม แก้ไข ลบ และเรียงลำดับ `PUT /v1/contacts/order`) โดยเก็บใน PostgreSQL เมื่อตั้ง `DATABASE_URL`
 - `GET /v1/protection` คืน `status: setup_incomplete` และ `issues` ที่มี `forwarding_unverified` เสมอ (เพิ่ม `no_trusted_contact` เมื่อรายชื่อว่าง)
-- ตั้ง `DEV_CONTACT_TOKEN` (อย่างน้อย 32 ตัวอักษร และต่างจาก `DEV_USER_TOKEN`) เพื่อเปิดรายชื่อญาติจำลองเริ่มต้น 2 คนและ endpoint `/dev/v1/contact-call` สำหรับเครื่องที่เล่นเป็นญาติ ไม่มีการโทรออกจริงและไม่มีเสียง briefing ถ้าไม่ตั้ง `DEV_CONTACT_TOKEN` จะจัดการรายชื่อผ่าน `/v1/contacts` ได้ แต่ขอความช่วยเหลือระหว่างสายไม่ได้ (ตอบ `409`)
+- ตั้ง `DEV_CONTACT_TOKEN` (อย่างน้อย 32 ตัวอักษร และต่างจาก `DEV_USER_TOKEN`) เพื่อเปิด endpoint `/dev/v1/contact-call` สำหรับเครื่องที่เล่นเป็นญาติ เมื่อใช้ PostgreSQL ต้องเพิ่มรายชื่อเอง ถ้าไม่ตั้ง `DATABASE_URL` จะมีญาติจำลองเริ่มต้นให้ 2 คน ไม่มีการโทรออกจริงและไม่มีเสียง briefing ถ้าไม่ตั้ง `DEV_CONTACT_TOKEN` จะจัดการรายชื่อผ่าน `/v1/contacts` ได้ แต่ขอความช่วยเหลือระหว่างสายไม่ได้ (ตอบ `409`)
 
 - เริ่มเมื่อผู้ใช้กดเท่านั้น ไม่มีระดับความเสี่ยงหรือเวลาใดสั่งโทรหาญาติเอง
 - Go นำผู้ใช้ออกจากห้องเดิมแล้วยืนยันก่อนเรียกญาติ ถ้ายืนยันไม่ได้สถานะเป็น `failed` และไม่โทรหาใคร

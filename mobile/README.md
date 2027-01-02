@@ -6,53 +6,49 @@
 
 ## รันในเครื่อง
 
-ต้องมี Flutter 3.50.3, Android SDK และ JDK 17 เปิด LiveKit และ API ตาม [คู่มือ Docker Compose](../README.md#รันในเครื่องด้วย-docker-compose) หรือ [backend/README.md](../backend/README.md) ก่อน แล้วใช้ค่าลับชุดเดียวกันในหน้าต่างนี้
+ดู[วิธีรันโปรเจกต์](../README.md#วิธีรันโปรเจกต์) ที่โฟลเดอร์หลัก ใช้วิธีนั้นวิธีเดียว
 
-ต่อโทรศัพท์ด้วย USB หรือเปิด emulator แล้วส่ง port กลับมาที่คอมพิวเตอร์ จึงไม่ต้องเปิดบริการออก LAN:
+- `adb reverse` ส่ง port กลับมาที่คอมพิวเตอร์ จึงไม่ต้องเปิดบริการออก LAN ต้องรันใหม่เมื่อถอดสายหรือเปิด emulator ใหม่
+- ต้องส่ง `API_URL` ทุกครั้ง ถ้าไม่ส่ง แอปจะใช้ `10.0.2.2` ซึ่งใช้ได้เฉพาะ emulator
+- token เก็บในหน่วยความจำเท่านั้น ปิดแอปแล้วต้องเข้าสู่ระบบใหม่
 
-```powershell
-cd mobile
-foreach ($p in 8080, 7880, 7881) { adb -s <device> reverse tcp:$p tcp:$p }
-flutter run -d <device>
-```
-
-เมื่อไม่ส่ง `DEV_USER_TOKEN` แอปจะเปิดหน้าเข้าสู่ระบบ (ต้องตั้ง `JWT_SECRET`, `DEV_LOGIN_PHONE` และ `DEV_OTP_CODE` ฝั่ง backend ตาม [backend/README.md](../backend/README.md)) token จะเก็บไว้ในหน่วยความจำเท่านั้น ปิดแอปแล้วต้องเข้าสู่ระบบใหม่
-
-หากต้องการข้ามหน้าเข้าสู่ระบบระหว่างพัฒนา ให้ส่ง `DEV_USER_TOKEN`:
-
-```powershell
-flutter run -d <device> "--dart-define=DEV_USER_TOKEN=$env:DEV_USER_TOKEN"
-```
-
-`DEV_USER_TOKEN` ติดไปในไฟล์ APK, ไฟล์ใน `build/` และ command line ของ `flutter run` จึงห้ามแจกไฟล์เหล่านี้ และให้สร้างค่าใหม่เมื่อเริ่มรอบใหม่ ถ้า API อยู่ที่อื่นให้ส่ง `--dart-define=API_URL=...`
+ถ้าต่อหลายเครื่อง ให้ดูชื่อจาก `adb devices` แล้วระบุเครื่องในทุกคำสั่ง เช่น `adb -s <device> reverse tcp:8080 tcp:8080` และ `flutter run -d <device> ...`
 
 ## คุยกันสองเครื่อง
 
-เครื่องที่สองเล่นเป็นคนโทร ส่ง port แบบเดียวกันก่อน แล้วรันจากโฟลเดอร์ `mobile`:
+เครื่องแรกเปิดแอปและเข้าสู่ระบบแล้ว เครื่องที่สองเล่นเป็นคนโทร ให้รัน `adb reverse` ทั้งสาม port กับเครื่องที่สองก่อน แล้วรันจากโฟลเดอร์ `mobile`:
 
-หากเปิด Backend ด้วย Docker Compose:
+1. หา ID ของผู้ใช้ที่เข้าสู่ระบบล่าสุด:
 
-```powershell
-$call = docker compose -f ../compose.yaml exec -T backend /usr/local/bin/devcall | ConvertFrom-Json
-flutter run -d <device2> -t lib/dev_caller.dart "--dart-define=CALLER_URL=$($call.url)" "--dart-define=CALLER_TOKEN=$($call.token)"
-```
+   ```text
+   docker compose exec -T postgres psql -U breakscam -d breakscam -tAc "SELECT user_id FROM sessions ORDER BY created_at DESC LIMIT 1"
+   ```
 
-หากรัน Go บนเครื่องโดยตรง:
+2. สร้างห้องและ token ของคนโทร ถ้าไม่ระบุ `-user` backend จะปิดห้องและสายไม่ดัง:
 
-```powershell
-$call = go -C ../backend run ./cmd/devcall | ConvertFrom-Json
-flutter run -d <device2> -t lib/dev_caller.dart "--dart-define=CALLER_URL=$($call.url)" "--dart-define=CALLER_TOKEN=$($call.token)"
-```
+   ```text
+   docker compose exec -T backend devcall -user <user-id>
+   ```
 
-ต้องเข้าห้องภายใน 5 นาที การ build ครั้งแรกอาจนานกว่านั้น ให้รันซ้ำอีกรอบเพื่อขอ token ใหม่
+3. นำ `url` และ `token` ที่ได้ไปเปิดเครื่องคนโทร:
+
+   ```text
+   flutter run -d <device2> -t lib/dev_caller.dart "--dart-define=CALLER_URL=<url>" "--dart-define=CALLER_TOKEN=<token>"
+   ```
+
+ต้องเข้าห้องภายใน 5 นาที การ build ครั้งแรกอาจนานกว่านั้น ให้ทำข้อ 2 และ 3 ซ้ำเพื่อขอ token ใหม่ ห้ามนำ token ไปวางในเว็บภายนอก
 
 ## ขอความช่วยเหลือ (ต้องมี 3 เครื่อง)
 
-รัน API ด้วย `DEV_CONTACT_TOKEN` (ดู [backend/README.md](../backend/README.md)) เครื่องที่สามเล่นเป็นญาติ:
+1. สุ่ม `DEV_CONTACT_TOKEN` ให้ต่างจากค่าอื่น ใส่ใน `.env` แล้วรัน `docker compose up --build -d` อีกครั้ง
+2. เพิ่มคนที่ไว้ใจในแอปเครื่องแรก ใช้เบอร์สมมติเท่านั้น
+3. รัน `adb reverse` กับเครื่องที่สาม แล้วเปิดเป็นเครื่องของญาติ:
 
-```powershell
-flutter run -d <device3> -t lib/dev_contact.dart "--dart-define=DEV_CONTACT_TOKEN=$env:DEV_CONTACT_TOKEN"
-```
+   ```text
+   flutter run -d <device3> -t lib/dev_contact.dart "--dart-define=DEV_CONTACT_TOKEN=<ค่าใน .env>"
+   ```
+
+`DEV_CONTACT_TOKEN` ติดไปในไฟล์ APK, ไฟล์ใน `build/` และ command line ของ `flutter run` จึงห้ามแจกไฟล์เหล่านี้ และให้เปลี่ยนค่าเมื่อเริ่มรอบใหม่
 
 เมื่อผู้ใช้กด "ออกจากสายและโทรหา…" เครื่องญาติจะแสดงสายเข้า กดรับแล้วกด "กด 1" ผู้ใช้จึงได้ยินญาติ และคนโทรเดิมไม่ได้ยินผู้ใช้ตั้งแต่ตอนกด ยังไม่ได้ทดสอบบนอุปกรณ์จริง
 
