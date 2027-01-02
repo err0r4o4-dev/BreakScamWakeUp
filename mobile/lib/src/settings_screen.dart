@@ -1,14 +1,31 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_pages.dart';
 import 'theme.dart';
 
-/// Simplified E4 in docs/UI_DESIGN_BRIEF.md: in-memory theme choice and static forwarding text.
+/// Simplified E4 in docs/UI_DESIGN_BRIEF.md: in-memory theme choice and links to the other pages.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.themeMode, required this.onThemeModeChanged, this.onLogout});
+  const SettingsScreen({
+    super.key,
+    required this.themeMode,
+    required this.onThemeModeChanged,
+    required this.onOpenPage,
+    this.onLogout,
+  });
+
+  static const _pages = [
+    (SettingsPage.forwarding, LucideIcons.phoneForwarded, 'การโอนสาย'),
+    (SettingsPage.forwardingSetup, LucideIcons.listChecks, 'ตั้งค่าการโอนสาย'),
+    (SettingsPage.bypass, LucideIcons.phoneOff, 'เบอร์ที่ไม่ต้องวิเคราะห์'),
+    (SettingsPage.privacy, LucideIcons.shieldCheck, 'ความเป็นส่วนตัวและสิทธิ์'),
+    (SettingsPage.support, LucideIcons.circleHelp, 'ช่วยเหลือ'),
+    (SettingsPage.about, LucideIcons.info, 'เกี่ยวกับแอป'),
+  ];
 
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
+  final ValueChanged<SettingsPage> onOpenPage;
   final Future<void> Function()? onLogout;
 
   Future<void> _confirmLogout(BuildContext context) async {
@@ -132,29 +149,24 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      border: Border.all(color: colors.border),
+                  Material(
+                    color: colors.surface,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(color: colors.border),
                       borderRadius: BorderRadius.circular(22),
                     ),
-                    child: Row(
-                      spacing: 12,
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
                       children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: colors.info,
-                            borderRadius: BorderRadius.circular(12),
+                        for (final (i, (page, icon, label)) in _pages.indexed) ...[
+                          if (i > 0) Divider(height: 1, thickness: 1, color: colors.border),
+                          _PageRow(
+                            icon: icon,
+                            label: label,
+                            value: page == SettingsPage.forwarding ? 'ยังไม่ได้ตั้ง' : null,
+                            onTap: () => onOpenPage(page),
                           ),
-                          child: Icon(LucideIcons.phoneForwarded, size: 20, color: colors.action),
-                        ),
-                        Expanded(
-                          child: Text('การโอนสาย', style: text.titleMedium!.copyWith(color: colors.text)),
-                        ),
-                        Text('ยังไม่ได้ตั้ง', style: text.bodyMedium),
+                        ],
                       ],
                     ),
                   ),
@@ -174,6 +186,50 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PageRow extends StatelessWidget {
+  const _PageRow({required this.icon, required this.label, required this.value, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context), text = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            spacing: 12,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: colors.info, borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, size: 20, color: colors.action),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: text.titleMedium!.copyWith(color: colors.text)),
+                    if (value case final value?) Text(value, style: text.bodyMedium),
+                  ],
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 20, color: colors.action),
+            ],
           ),
         ),
       ),

@@ -514,6 +514,11 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
     super.dispose();
   }
 
+  /// An arriving call may have closed the form already, and another pop would close the screen below it.
+  void _close() {
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
+  }
+
   void _showError(String message) {
     setState(() => _submitError = message);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -544,7 +549,7 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
           phone: e164,
         );
       }
-      if (mounted) Navigator.of(context).pop();
+      _close();
     } on ContactConflict {
       if (mounted) _showError('เบอร์นี้มีอยู่ในรายชื่อแล้ว กรุณาใช้เบอร์อื่น');
     } on ContactInvalid {
@@ -639,7 +644,7 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
     });
     try {
       await widget.controller.deleteContact(target.id);
-      if (mounted) Navigator.of(context).pop();
+      _close();
     } on ContactNotFound {
       if (mounted) _showError('ไม่พบรายชื่อนี้แล้ว กรุณากลับไปหน้าคนที่ไว้ใจ');
     } catch (_) {

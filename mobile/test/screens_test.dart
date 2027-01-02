@@ -1,3 +1,4 @@
+import 'package:breakscamwakeup/src/after_call_screen.dart';
 import 'package:breakscamwakeup/src/call_api.dart';
 import 'package:breakscamwakeup/src/call_controller.dart';
 import 'package:breakscamwakeup/src/screens.dart';
@@ -219,6 +220,9 @@ void main() {
       expect(find.text('คุณกำลังคุยกับลูก'), findsOneWidget);
       expect(find.text('ปิดไมค์'), findsOneWidget);
       await tester.tap(find.text('วางสาย'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AfterCallScreen), findsOneWidget, reason: 'help ends on the questions (D5)');
+      controller.dismissEnded();
       await tester.pump();
       expect(find.byType(NavigationBar), findsOneWidget);
       api.calls = [];

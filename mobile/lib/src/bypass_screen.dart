@@ -44,6 +44,7 @@ class BypassScreen extends StatefulWidget {
     this.saveFailed = false,
     this.initialShowForm = false,
     this.initialQuery = '',
+    this.unavailableNote,
   });
 
   final List<BypassEntry> entries;
@@ -56,6 +57,9 @@ class BypassScreen extends StatefulWidget {
   final bool saveFailed;
   final bool initialShowForm;
   final String initialQuery;
+
+  /// Why numbers cannot be added now. Shown on the list, and turns the add button off.
+  final String? unavailableNote;
 
   @override
   State<BypassScreen> createState() => _BypassScreenState();
@@ -309,12 +313,31 @@ class _BypassScreenState extends State<BypassScreen> {
         PrimaryButton(
           label: 'เพิ่มเบอร์',
           icon: LucideIcons.plus,
-          onPressed: widget.loadState == BypassLoadState.ready && !widget.saving ? _openForm : null,
+          onPressed:
+              widget.unavailableNote == null && widget.loadState == BypassLoadState.ready && !widget.saving
+              ? _openForm
+              : null,
         ),
       ],
       children: [
         Semantics(header: true, child: Text('เบอร์ที่ไม่ต้องวิเคราะห์', style: text.headlineLarge)),
         const _SpoofWarningBanner(),
+        if (widget.unavailableNote case final note?)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.info,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.border),
+            ),
+            child: Row(
+              spacing: 12,
+              children: [
+                Icon(LucideIcons.info, color: colors.action),
+                Expanded(child: Text(note, style: text.bodyLarge)),
+              ],
+            ),
+          ),
         if (widget.saving)
           Container(
             padding: const EdgeInsets.all(16),

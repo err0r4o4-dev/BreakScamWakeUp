@@ -4,23 +4,41 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'after_call_screen.dart';
 import 'analysis_view.dart';
+import 'app_pages.dart';
 import 'auth_api.dart';
 import 'auth_session.dart';
 import 'call_api.dart';
 import 'call_controller.dart';
+import 'consent_screen.dart';
 import 'contacts_screen.dart';
 import 'home_screen.dart';
+import 'intro_screen.dart';
 import 'login_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 
 class CallApp extends StatefulWidget {
-  const CallApp(this.controller, {super.key, this.authApi, this.session});
+  const CallApp(
+    this.controller, {
+    super.key,
+    this.authApi,
+    this.session,
+    this.onboarding = false,
+    this.startup,
+  });
 
   final CallController controller;
   final AuthApi? authApi;
   final AuthSession? session;
+
+  /// Shows the introduction before sign-in and the setup steps after it. Nothing is stored on the device yet,
+  /// so this happens every time the app starts.
+  final bool onboarding;
+
+  /// Work to finish before the first screen. The splash shows meanwhile.
+  final Future<void> Function(BuildContext context)? startup;
 
   @override
   State<CallApp> createState() => _CallAppState();
@@ -29,10 +47,26 @@ class CallApp extends StatefulWidget {
 class _CallAppState extends State<CallApp> {
   int _tabIndex = 0;
   ThemeMode _themeMode = ThemeMode.system;
+  final _navigator = GlobalKey<NavigatorState>();
+  late bool _starting = widget.startup != null;
+  late bool _introduced = !widget.onboarding;
+  SetupStep _setup = SetupStep.consent;
+  ConsentChoices _consent = const ConsentChoices();
+  late CallPhase _phase = widget.controller.phase;
 
   @override
   void initState() {
     super.initState();
+    if (widget.startup case final startup?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          if (mounted) await startup(context);
+        } catch (_) {
+          // The app works without whatever did not load.
+        }
+        if (mounted) setState(() => _starting = false);
+      });
+    }
     widget.controller.addListener(_onControllerChanged);
     widget.session?.addListener(_onSessionChanged);
   }
@@ -44,7 +78,16 @@ class _CallAppState extends State<CallApp> {
     super.dispose();
   }
 
+  /// Pages and dialogs sit above the call screens, so they must go before a call can be seen.
+  void _closePages() => _navigator.currentState?.popUntil((route) => route.isFirst);
+
   void _onControllerChanged() {
+    final phase = widget.controller.phase;
+    if (_phase == CallPhase.idle && phase != CallPhase.idle) _closePages();
+    _phase = phase;
+    if (_setup == SetupStep.contact && (widget.controller.homeContacts?.isNotEmpty ?? false)) {
+      setState(() => _setup = SetupStep.done);
+    }
     final session = widget.session;
     if (session != null && session.expiredWhileBusy && widget.controller.phase == CallPhase.idle) {
       session.finishDeferredSignOut();
@@ -55,29 +98,70 @@ class _CallAppState extends State<CallApp> {
     final session = widget.session;
     if (session != null && !session.isSignedIn) {
       widget.controller.stop();
-      if (mounted) setState(() => _tabIndex = 0);
+      _closePages();
+      if (mounted) {
+        setState(() {
+          _tabIndex = 0;
+          _setup = SetupStep.consent;
+          _consent = const ConsentChoices();
+        });
+      }
     }
+  }
+
+  void _finishForwarding() {
+    final hasContact = widget.controller.homeContacts?.isNotEmpty ?? false;
+    setState(() => _setup = hasContact ? SetupStep.done : SetupStep.contact);
+  }
+
+  /// What shows before the home screen, or null when nothing is left. A call always comes before these.
+  Widget? _beforeHome() {
+    final session = widget.session, authApi = widget.authApi;
+    if (_starting) return const SplashScreen();
+    if (session != null && authApi != null && !session.isSignedIn) {
+      if (!_introduced) return IntroScreen(onFinish: () => setState(() => _introduced = true));
+      return LoginScreen(authApi: authApi, session: session, onSignedIn: widget.controller.start);
+    }
+    if (widget.controller.ended case final ended?) return _AfterCall(widget.controller, ended);
+    if (!widget.onboarding || session == null) return null;
+    return switch (_setup) {
+      SetupStep.consent => ConsentSetupStep(
+        onChoices: (choices) => _consent = choices,
+        onDone: () => setState(() => _setup = SetupStep.forwarding),
+      ),
+      SetupStep.forwarding => ForwardingStep(onDone: _finishForwarding),
+      SetupStep.contact => FirstContactStep(
+        controller: widget.controller,
+        onSkip: () => setState(() => _setup = SetupStep.done),
+      ),
+      SetupStep.done => null,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final authApi = widget.authApi;
     final listenable = session == null ? widget.controller : Listenable.merge([widget.controller, session]);
 
     return MaterialApp(
       title: 'BreakScamWakeUp',
+      navigatorKey: _navigator,
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),
       themeMode: _themeMode,
       home: ListenableBuilder(
         listenable: listenable,
         builder: (context, _) {
-          if (session != null &&
-              authApi != null &&
-              !session.isSignedIn &&
-              widget.controller.phase == CallPhase.idle) {
-            return LoginScreen(authApi: authApi, session: session, onSignedIn: widget.controller.start);
+          if (widget.controller.phase == CallPhase.idle) {
+            if (_beforeHome() case final page?) {
+              return AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOut,
+                child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
+              );
+            }
           }
           return switch (widget.controller.phase) {
             CallPhase.idle => _IdleShell(
@@ -87,12 +171,43 @@ class _CallAppState extends State<CallApp> {
               onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
               onTabSelected: (index) => setState(() => _tabIndex = index),
               onLogout: session?.logout,
+              consentGranted: _consent.analyzeCalls,
             ),
             CallPhase.incoming => IncomingScreen(widget.controller),
             CallPhase.connecting || CallPhase.talking => TalkingScreen(widget.controller),
             CallPhase.helping => HelpScreen(widget.controller),
           };
         },
+      ),
+    );
+  }
+}
+
+/// D5. Leaving it forgets the call.
+class _AfterCall extends StatelessWidget {
+  const _AfterCall(this.controller, this.ended);
+
+  final CallController controller;
+  final EndedCall ended;
+
+  Future<void> _callHotline(BuildContext context) async {
+    final opened = await controller.callHotline('1441');
+    if (!opened && context.mounted) await showNote(context, 'เปิดแอปโทรศัพท์ แล้วกด 1441 เพื่อโทรออก');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) controller.dismissEnded();
+      },
+      child: AfterCallScreen(
+        callerNumber: ended.callerPhone,
+        reasons: reasonLabels(ended.tactics),
+        trustedContactName: ended.contactName,
+        onCallHotline1441: () => _callHotline(context),
+        onBackHome: controller.dismissEnded,
       ),
     );
   }
@@ -106,11 +221,13 @@ class _IdleShell extends StatelessWidget {
     required this.themeMode,
     required this.onThemeModeChanged,
     required this.onTabSelected,
+    required this.consentGranted,
     this.onLogout,
   });
 
   final CallController controller;
   final int tabIndex;
+  final bool consentGranted;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
   final ValueChanged<int> onTabSelected;
@@ -127,12 +244,22 @@ class _IdleShell extends StatelessWidget {
         child: KeyedSubtree(
           key: ValueKey(tabIndex),
           child: switch (tabIndex) {
-            0 => HomeScreen(controller: controller, onOpenContacts: () => onTabSelected(1)),
+            0 => HomeScreen(
+              controller: controller,
+              onOpenContacts: () => onTabSelected(1),
+              onOpenOutage: () => openOutagePage(context, controller),
+            ),
             1 => ContactsScreen(controller: controller, onTabSelected: onTabSelected),
             _ => SettingsScreen(
               themeMode: themeMode,
               onThemeModeChanged: onThemeModeChanged,
               onLogout: onLogout,
+              onOpenPage: (page) => openSettingsPage(
+                context,
+                page,
+                consentGranted: consentGranted,
+                onManageContacts: () => onTabSelected(1),
+              ),
             ),
           },
         ),

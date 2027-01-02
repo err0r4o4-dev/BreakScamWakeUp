@@ -20,6 +20,7 @@ class OutageScreen extends StatelessWidget {
     required this.onOpenCancelForwarding,
     this.retrying = false,
     this.cancelForwardingCode,
+    this.onBack,
   });
 
   final OutageKind kind;
@@ -28,6 +29,7 @@ class OutageScreen extends StatelessWidget {
   final ValueChanged<String> onOpenCancelForwarding;
   final bool retrying;
   final String? cancelForwardingCode;
+  final VoidCallback? onBack;
 
   String? get _code {
     final value = cancelForwardingCode?.trim();
@@ -54,6 +56,18 @@ class OutageScreen extends StatelessWidget {
     };
 
     return ScreenPage(
+      appBar: onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                tooltip: 'ย้อนกลับ',
+                icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+                onPressed: onBack,
+              ),
+            ),
       actions: [
         PrimaryButton(
           label: retrying ? 'กำลังลองเชื่อมต่อ...' : 'ลองเชื่อมต่ออีกครั้ง',

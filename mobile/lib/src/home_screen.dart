@@ -3,14 +3,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'call_api.dart';
 import 'call_controller.dart';
+import 'screen_parts.dart';
 import 'theme.dart';
 
 /// B1 in docs/UI_DESIGN_BRIEF.md. Shows active protection only when online and confirmed by the backend.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.controller, required this.onOpenContacts});
+  const HomeScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenContacts,
+    required this.onOpenOutage,
+  });
 
   final CallController controller;
   final VoidCallback onOpenContacts;
+  final VoidCallback onOpenOutage;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +80,13 @@ class HomeScreen extends StatelessWidget {
                   if (!checked)
                     const _LoadingCard()
                   else if (!online)
-                    const _ProtectionCard(status: null, issues: [], offline: true, onOpenContacts: null)
+                    _ProtectionCard(
+                      status: null,
+                      issues: const [],
+                      offline: true,
+                      onOpenContacts: null,
+                      onOpenOutage: onOpenOutage,
+                    )
                   else
                     _ProtectionCard(
                       status: status,
@@ -138,12 +151,14 @@ class _ProtectionCard extends StatelessWidget {
     required this.issues,
     required this.offline,
     required this.onOpenContacts,
+    this.onOpenOutage,
   });
 
   final ProtectionStatus? status;
   final List<String> issues;
   final bool offline;
   final VoidCallback? onOpenContacts;
+  final VoidCallback? onOpenOutage;
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +221,8 @@ class _ProtectionCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: text.bodyLarge!.copyWith(color: colors.textMuted),
             ),
+            if (onOpenOutage != null)
+              SecondaryButton(label: 'ดูวิธีแก้ไข', icon: LucideIcons.info, onPressed: onOpenOutage),
             if (!offline && status == ProtectionStatus.setupIncomplete && issues.isNotEmpty) ...[
               const SizedBox(height: 4),
               for (final issue in issues)

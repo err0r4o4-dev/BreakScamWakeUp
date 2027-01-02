@@ -35,6 +35,9 @@ List<String> _topReasons(List<String> tactics, int count) {
   return ordered.map((t) => _reasons[t]).nonNulls.take(count).toList();
 }
 
+/// Every known reason in plain Thai, most useful first.
+List<String> reasonLabels(List<String> tactics) => _topReasons(tactics, tactics.length);
+
 /// Whether the AI listens, what it found, and the button to start or stop it.
 class AnalysisCard extends StatelessWidget {
   const AnalysisCard(this.controller, {super.key});

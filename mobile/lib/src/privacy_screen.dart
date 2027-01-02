@@ -294,6 +294,7 @@ class _PermissionLine extends StatelessWidget {
       PermissionStatusView.granted => (LucideIcons.circleCheck, 'อนุญาตแล้ว', colors.safe),
       PermissionStatusView.denied => (LucideIcons.circleX, 'ถูกปฏิเสธ', colors.high),
       PermissionStatusView.notGranted => (LucideIcons.circleDashed, 'ยังไม่อนุญาต', colors.medium),
+      PermissionStatusView.unknown => (LucideIcons.info, 'ดูในตั้งค่าเครื่อง', colors.textMuted),
     };
 
     return Row(
