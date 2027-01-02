@@ -2,6 +2,7 @@
 import asyncio
 import email.utils
 import json
+import math
 import os
 import pathlib
 import re
@@ -41,7 +42,7 @@ def parse_retry_after(value: str | None, now: datetime | None = None) -> float |
         return None
     try:
         seconds = float(text)
-        return max(0.0, seconds) if seconds == seconds else None
+        return max(0.0, seconds) if math.isfinite(seconds) else None
     except ValueError:
         pass
     try:

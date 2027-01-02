@@ -1,7 +1,9 @@
 import asyncio
+from datetime import datetime, timezone
 import unittest
+from unittest import mock
 
-from worker.analyzer import AnalyzerDown, Opinion
+from worker.analyzer import AnalyzerDown, Opinion, parse_retry_after
 from worker.backend import Refused, Unreachable
 from worker.monitor import Monitor, Timing
 
@@ -162,6 +164,63 @@ class MonitorTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(self.running.done())
             self.assertIn(0.05, sleeps)
             self.assertIn(FAST.model_retry, sleeps)
+
+    async def test_retry_after_is_clamped_and_keeps_call_unavailable_and_alive(self):
+        await self.stop()
+        timing = Timing(heartbeat=0.02, startup=0.5, between_requests=0, repeat_report=0.005, unreachable=0.1)
+        self.assertEqual(timing.model_retry, 10)
+        self.assertEqual(timing.retry_after_max, 600)
+
+        self.analyzer, self.backend = FakeAnalyzer(), FakeBackend()
+        self.monitor = Monitor(self.analyzer, self.backend, timing)
+        now = datetime(2026, 12, 30, 12, 0, 0, tzinfo=timezone.utc)
+        self.analyzer.answers = [
+            AnalyzerDown("HTTP 429", retry_after=parse_retry_after("0", now=now)),
+            AnalyzerDown("HTTP 429", retry_after=parse_retry_after("-5", now=now)),
+            AnalyzerDown("HTTP 429", retry_after=-5.0),
+            AnalyzerDown("HTTP 429", retry_after=parse_retry_after("Wed, 21 Oct 2015 07:28:00 GMT", now=now)),
+            AnalyzerDown("HTTP 429", retry_after=parse_retry_after("inf", now=now)),
+            AnalyzerDown("HTTP 429", retry_after=float("inf")),
+            AnalyzerDown("HTTP 429", retry_after=parse_retry_after("3600", now=now)),
+            AnalyzerDown("HTTP 429", retry_after=parse_retry_after("45", now=now)),
+            "low",
+        ]
+
+        sleeps = []
+        hold_first_wait = asyncio.Event()
+        first_wait_entered = asyncio.Event()
+        orig_sleep = asyncio.sleep
+
+        async def fake_sleep(delay):
+            sleeps.append(delay)
+            if len(sleeps) == 1:
+                first_wait_entered.set()
+                await hold_first_wait.wait()
+            else:
+                await orig_sleep(0)
+
+        async def wait_until(condition):
+            async with asyncio.timeout(2):
+                while not condition():
+                    await orig_sleep(0.002)
+
+        with mock.patch("worker.monitor.asyncio.sleep", side_effect=fake_sleep):
+            self.running = asyncio.create_task(self.monitor.run())
+            self.monitor.speech("caller", "สวัสดี")
+            await asyncio.wait_for(first_wait_entered.wait(), 1)
+            # During the wait, backend is told analysis is unavailable and the call stays alive.
+            await wait_until(lambda: False in self.backend.statuses)
+            self.assertFalse(self.running.done())
+            self.assertEqual(self.backend.statuses[-1], False)
+            hold_first_wait.set()
+
+            await wait_until(lambda: self.backend.results == [(1, "low")])
+            self.assertFalse(self.running.done())
+            await wait_until(lambda: self.backend.statuses[-1] is True)
+
+        expected = [10, 10, 10, 10, 10, 20, 600, 45.0]
+        self.assertEqual(sleeps[:len(expected)], expected)
+        self.assertIn(len(sleeps), (len(expected), len(expected) + 1))
 
 
 if __name__ == "__main__":

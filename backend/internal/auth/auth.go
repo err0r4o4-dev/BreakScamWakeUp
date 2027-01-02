@@ -59,7 +59,7 @@ type Service struct {
 	jwtSecret   string
 	now         func() time.Time
 	store       Store
-	mem         *memoryStore
+	mem         *MemoryStore
 	limiter     Limiter
 	otpPhoneLim *rateLimiter
 	otpIPLim    *rateLimiter
@@ -77,10 +77,12 @@ func New(cfg Config) *Service {
 		phones = []string{cfg.Phone}
 	}
 	st := cfg.Store
-	var mem *memoryStore
+	var mem *MemoryStore
 	if st == nil {
-		mem = newMemoryStore()
+		mem = NewMemoryStore()
 		st = mem
+	} else if m, ok := st.(*MemoryStore); ok {
+		mem = m
 	}
 	return &Service{
 		phones:      phones,
@@ -229,6 +231,12 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 // Sweep removes expired OTP challenges and expired/revoked sessions.
 func (s *Service) Sweep(ctx context.Context) error {
 	return s.store.Sweep(ctx, s.now())
+}
+
+// UserStore returns the backing store as a UserStore if supported.
+func (s *Service) UserStore() UserStore {
+	us, _ := s.store.(UserStore)
+	return us
 }
 
 func (s *Service) matchesAllowedPhone(phone string) bool {

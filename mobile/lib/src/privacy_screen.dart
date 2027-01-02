@@ -14,13 +14,14 @@ enum PrivacyActionState { idle, working, failed }
 /// E5: Privacy, permissions, consent withdrawal, and account deletion (PF12).
 ///
 /// Omits call-history storage and "ลบประวัติทั้งหมด" per ADR-0004.
-class PrivacyScreen extends StatelessWidget {
+class PrivacyScreen extends StatefulWidget {
   const PrivacyScreen({
     super.key,
     required this.onOpenSettings,
     required this.onViewDisableForwarding,
     required this.onWithdrawConsent,
     required this.onDeleteAccount,
+    this.onBack,
     this.microphoneStatus = PermissionStatusView.notGranted,
     this.notificationsStatus = PermissionStatusView.notGranted,
     this.contactsStatus = PermissionStatusView.notGranted,
@@ -39,12 +40,21 @@ class PrivacyScreen extends StatelessWidget {
   final VoidCallback onViewDisableForwarding;
   final VoidCallback onWithdrawConsent;
   final VoidCallback onDeleteAccount;
+  final VoidCallback? onBack;
 
-  bool get _canWithdrawOrDelete =>
-      forwardingOffStatus == ForwardingOffStatus.confirmedOff && actionState != PrivacyActionState.working;
+  @override
+  State<PrivacyScreen> createState() => _PrivacyScreenState();
+}
+
+class _PrivacyScreenState extends State<PrivacyScreen> {
+  bool get _canDelete =>
+      widget.forwardingOffStatus == ForwardingOffStatus.confirmedOff &&
+      widget.actionState != PrivacyActionState.working;
+
+  bool get _canWithdraw => _canDelete && widget.consentGranted;
 
   Future<void> _confirmWithdraw(BuildContext context) async {
-    if (!_canWithdrawOrDelete) return;
+    if (!_canWithdraw) return;
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
     final ok = await showDialog<bool>(
@@ -64,11 +74,12 @@ class PrivacyScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) onWithdrawConsent();
+    // Re-check latest widget state after dialog closes.
+    if (ok == true && mounted && _canWithdraw) widget.onWithdrawConsent();
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    if (!_canWithdrawOrDelete) return;
+    if (!_canDelete) return;
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
     final ok = await showDialog<bool>(
@@ -94,17 +105,31 @@ class PrivacyScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) onDeleteAccount();
+    // Re-check latest widget state after dialog closes.
+    if (ok == true && mounted && _canDelete) widget.onDeleteAccount();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final text = Theme.of(context).textTheme;
-    final micNeedsSettings = microphoneStatus != PermissionStatusView.granted;
-    final forwardingBlocks = forwardingOffStatus != ForwardingOffStatus.confirmedOff;
+    final micNeedsSettings = widget.microphoneStatus != PermissionStatusView.granted;
+    final forwardingBlocks = widget.forwardingOffStatus != ForwardingOffStatus.confirmedOff;
+    final actionState = widget.actionState;
 
     return ScreenPage(
+      appBar: widget.onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                tooltip: 'ย้อนกลับ',
+                icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+                onPressed: widget.onBack,
+              ),
+            ),
       children: [
         Semantics(header: true, child: Text('ความเป็นส่วนตัวและสิทธิ์', style: text.headlineLarge)),
         if (actionState == PrivacyActionState.working)
@@ -160,14 +185,14 @@ class PrivacyScreen extends StatelessWidget {
             spacing: 12,
             children: [
               Text('สิทธิ์ของเครื่อง', style: text.titleLarge),
-              _PermissionLine(label: 'ไมโครโฟน', status: microphoneStatus),
-              _PermissionLine(label: 'การแจ้งเตือน', status: notificationsStatus),
-              _PermissionLine(label: 'รายชื่อ', status: contactsStatus),
+              _PermissionLine(label: 'ไมโครโฟน', status: widget.microphoneStatus),
+              _PermissionLine(label: 'การแจ้งเตือน', status: widget.notificationsStatus),
+              _PermissionLine(label: 'รายชื่อ', status: widget.contactsStatus),
               if (micNeedsSettings)
                 SecondaryButton(
                   label: 'ไปตั้งค่าเครื่อง',
                   icon: LucideIcons.settings,
-                  onPressed: onOpenSettings,
+                  onPressed: widget.onOpenSettings,
                 ),
             ],
           ),
@@ -204,7 +229,7 @@ class PrivacyScreen extends StatelessWidget {
             children: [
               Text('ความยินยอมและบัญชี', style: text.titleLarge),
               Text(
-                consentGranted ? 'สถานะความยินยอม: ยินยอมแล้ว' : 'สถานะความยินยอม: ยังไม่ได้ยินยอม',
+                widget.consentGranted ? 'สถานะความยินยอม: ยินยอมแล้ว' : 'สถานะความยินยอม: ยังไม่ได้ยินยอม',
                 style: text.bodyLarge,
               ),
               if (forwardingBlocks) ...[
@@ -226,7 +251,7 @@ class PrivacyScreen extends StatelessWidget {
                       SecondaryButton(
                         label: 'ดูวิธีปิดการโอนสาย',
                         icon: LucideIcons.phoneOff,
-                        onPressed: onViewDisableForwarding,
+                        onPressed: widget.onViewDisableForwarding,
                       ),
                     ],
                   ),
@@ -234,10 +259,10 @@ class PrivacyScreen extends StatelessWidget {
               ],
               SecondaryButton(
                 label: 'ถอนความยินยอม',
-                onPressed: _canWithdrawOrDelete ? () => _confirmWithdraw(context) : null,
+                onPressed: _canWithdraw ? () => _confirmWithdraw(context) : null,
               ),
               FilledButton(
-                onPressed: _canWithdrawOrDelete ? () => _confirmDelete(context) : null,
+                onPressed: _canDelete ? () => _confirmDelete(context) : null,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(56),
                   backgroundColor: AppColors.criticalBorder,

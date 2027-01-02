@@ -38,6 +38,7 @@ class BypassScreen extends StatefulWidget {
     required this.onRetryLoad,
     required this.onAdd,
     required this.onRemove,
+    this.onBack,
     this.loadState = BypassLoadState.ready,
     this.saving = false,
     this.saveFailed = false,
@@ -49,6 +50,7 @@ class BypassScreen extends StatefulWidget {
   final VoidCallback onRetryLoad;
   final ValueChanged<BypassDraft> onAdd;
   final ValueChanged<BypassEntry> onRemove;
+  final VoidCallback? onBack;
   final BypassLoadState loadState;
   final bool saving;
   final bool saveFailed;
@@ -73,6 +75,29 @@ class _BypassScreenState extends State<BypassScreen> {
     _showForm = widget.initialShowForm;
     _query = widget.initialQuery;
     _searchController = TextEditingController(text: _query);
+  }
+
+  @override
+  void didUpdateWidget(covariant BypassScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_showForm && oldWidget.saving && !widget.saving && !widget.saveFailed) {
+      _nameController.clear();
+      _phoneController.clear();
+      _showForm = false;
+    }
+  }
+
+  void _openForm() {
+    _nameController.clear();
+    _phoneController.clear();
+    setState(() => _showForm = true);
+  }
+
+  void _closeForm() {
+    if (widget.saving) return;
+    _nameController.clear();
+    _phoneController.clear();
+    setState(() => _showForm = false);
   }
 
   @override
@@ -137,89 +162,130 @@ class _BypassScreenState extends State<BypassScreen> {
     final text = Theme.of(context).textTheme;
 
     if (_showForm) {
-      final border = OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: colors.textMuted),
-      );
-      return ScreenPage(
-        actions: [
-          PrimaryButton(
-            label: widget.saving ? 'กำลังบันทึก...' : 'บันทึกเบอร์',
-            icon: LucideIcons.check,
-            loading: widget.saving,
-            onPressed: widget.saving ? null : _submitForm,
+      InputDecoration fieldDecoration({required IconData icon, String? hint}) {
+        final border = OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: colors.outline),
+        );
+        return InputDecoration(
+          hintText: hint,
+          errorStyle: text.bodyLarge?.copyWith(color: colors.critical),
+          errorMaxLines: 3,
+          filled: true,
+          fillColor: colors.surface,
+          prefixIcon: Icon(icon, size: 22, color: colors.action),
+          border: border,
+          enabledBorder: border,
+          focusedBorder: border.copyWith(borderSide: BorderSide(color: colors.primary, width: 2)),
+          errorBorder: border.copyWith(borderSide: BorderSide(color: colors.critical, width: 1.5)),
+          focusedErrorBorder: border.copyWith(borderSide: BorderSide(color: colors.critical, width: 2)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        );
+      }
+
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _closeForm();
+        },
+        child: ScreenPage(
+          appBar: AppBar(
+            backgroundColor: colors.background,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            leading: IconButton(
+              tooltip: 'ย้อนกลับ',
+              icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+              onPressed: widget.saving ? null : _closeForm,
+            ),
           ),
-          QuietTextButton(
-            label: 'ยกเลิก',
-            onPressed: widget.saving ? null : () => setState(() => _showForm = false),
-          ),
-        ],
-        children: [
-          Semantics(header: true, child: Text('เพิ่มเบอร์ที่ไม่ต้องวิเคราะห์', style: text.headlineLarge)),
-          const _SpoofWarningBanner(),
-          if (widget.saveFailed)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colors.highFill,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.highBorder),
-              ),
-              child: Row(
-                spacing: 10,
-                children: [
-                  Icon(LucideIcons.circleAlert, color: colors.high),
-                  Expanded(
-                    child: Text(
-                      'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง',
-                      style: text.bodyLarge?.copyWith(color: colors.high),
+          actions: [
+            PrimaryButton(
+              label: widget.saving ? 'กำลังบันทึก...' : 'บันทึกเบอร์',
+              icon: LucideIcons.check,
+              loading: widget.saving,
+              onPressed: widget.saving ? null : _submitForm,
+            ),
+            QuietTextButton(label: 'ยกเลิก', onPressed: widget.saving ? null : _closeForm),
+          ],
+          children: [
+            Semantics(header: true, child: Text('เพิ่มเบอร์ที่ไม่ต้องวิเคราะห์', style: text.headlineLarge)),
+            const _SpoofWarningBanner(),
+            if (widget.saveFailed)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: colors.highFill,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.highBorder),
+                ),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Icon(LucideIcons.circleAlert, color: colors.high),
+                    Expanded(
+                      child: Text(
+                        'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง',
+                        style: text.bodyLarge?.copyWith(color: colors.high),
+                      ),
                     ),
+                  ],
+                ),
+              ),
+            Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      Text('ชื่อ', style: text.bodyLarge),
+                      TextFormField(
+                        key: const ValueKey('bypass_name'),
+                        controller: _nameController,
+                        enabled: !widget.saving,
+                        textInputAction: TextInputAction.next,
+                        decoration: fieldDecoration(icon: LucideIcons.user, hint: 'เช่น นิด'),
+                        validator: (v) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isEmpty) return 'กรุณากรอกชื่อ';
+                          if (trimmed.length > 80) return 'ชื่อต้องไม่เกิน 80 ตัวอักษร';
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      Text('เบอร์โทรศัพท์', style: text.bodyLarge),
+                      TextFormField(
+                        key: const ValueKey('bypass_phone'),
+                        controller: _phoneController,
+                        enabled: !widget.saving,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.done,
+                        decoration: fieldDecoration(icon: LucideIcons.phone, hint: '081-234-5678'),
+                        validator: (v) {
+                          final trimmed = v?.trim() ?? '';
+                          if (trimmed.isEmpty) return 'กรุณากรอกเบอร์โทรศัพท์';
+                          if (toThaiE164(trimmed) == null) {
+                            return 'กรุณากรอกเบอร์โทรศัพท์ไทยให้ถูกต้อง';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-          Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [
-                TextFormField(
-                  controller: _nameController,
-                  enabled: !widget.saving,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(labelText: 'ชื่อ', border: border, enabledBorder: border),
-                  validator: (v) {
-                    final trimmed = v?.trim() ?? '';
-                    if (trimmed.isEmpty) return 'กรุณากรอกชื่อ';
-                    if (trimmed.length > 80) return 'ชื่อต้องไม่เกิน 80 ตัวอักษร';
-                    return null;
-                  },
-                ),
-                TextFormField(
-                  controller: _phoneController,
-                  enabled: !widget.saving,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    labelText: 'เบอร์โทรศัพท์',
-                    hintText: '081-234-5678',
-                    border: border,
-                    enabledBorder: border,
-                  ),
-                  validator: (v) {
-                    final trimmed = v?.trim() ?? '';
-                    if (trimmed.isEmpty) return 'กรุณากรอกเบอร์โทรศัพท์';
-                    if (toThaiE164(trimmed) == null) {
-                      return 'กรุณากรอกเบอร์โทรศัพท์ไทยให้ถูกต้อง';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
@@ -227,18 +293,69 @@ class _BypassScreenState extends State<BypassScreen> {
     final hasQuery = _query.trim().isNotEmpty;
 
     return ScreenPage(
+      appBar: widget.onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                tooltip: 'ย้อนกลับ',
+                icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+                onPressed: widget.onBack,
+              ),
+            ),
       actions: [
         PrimaryButton(
           label: 'เพิ่มเบอร์',
           icon: LucideIcons.plus,
-          onPressed: widget.loadState == BypassLoadState.ready
-              ? () => setState(() => _showForm = true)
-              : null,
+          onPressed: widget.loadState == BypassLoadState.ready && !widget.saving ? _openForm : null,
         ),
       ],
       children: [
         Semantics(header: true, child: Text('เบอร์ที่ไม่ต้องวิเคราะห์', style: text.headlineLarge)),
         const _SpoofWarningBanner(),
+        if (widget.saving)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.info,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.border),
+            ),
+            child: Row(
+              spacing: 12,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.action),
+                ),
+                Expanded(child: Text('กำลังบันทึก...', style: text.bodyLarge)),
+              ],
+            ),
+          )
+        else if (widget.saveFailed)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.highFill,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.highBorder),
+            ),
+            child: Row(
+              spacing: 10,
+              children: [
+                Icon(LucideIcons.circleAlert, color: colors.high),
+                Expanded(
+                  child: Text(
+                    'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง',
+                    style: text.bodyLarge?.copyWith(color: colors.high),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (widget.loadState == BypassLoadState.loading)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 32),
@@ -294,13 +411,15 @@ class _BypassScreenState extends State<BypassScreen> {
                         icon: const Icon(LucideIcons.x),
                       )
                     : null,
+                filled: true,
+                fillColor: colors.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: colors.textMuted),
+                  borderSide: BorderSide(color: colors.outline),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: colors.textMuted),
+                  borderSide: BorderSide(color: colors.outline),
                 ),
               ),
             ),
@@ -365,12 +484,14 @@ class _BypassScreenState extends State<BypassScreen> {
                       ),
                     ),
                     Semantics(
+                      container: true,
                       button: true,
+                      enabled: !widget.saving,
                       label: 'นำ ${entry.name} ออก',
-                      excludeSemantics: true,
+                      onTap: widget.saving ? null : () => _confirmRemove(entry),
                       child: IconButton(
                         tooltip: 'นำ ${entry.name} ออก',
-                        onPressed: () => _confirmRemove(entry),
+                        onPressed: widget.saving ? null : () => _confirmRemove(entry),
                         icon: Icon(LucideIcons.trash2, color: colors.action),
                       ),
                     ),

@@ -77,6 +77,36 @@ void main() {
     expect(dialed, 'รหัสจากค่าย');
   });
 
+  testWidgets('back button returns from disable guide to status and calls onBack on status', (tester) async {
+    var backCalls = 0;
+
+    await tester.pumpWidget(
+      _harness(
+        brightness: Brightness.light,
+        child: ForwardingStatusScreen(
+          state: ForwardingState.active,
+          onBack: () => backCalls++,
+          onRunTest: () {},
+          onCopyCancelCode: (_) {},
+          onOpenCancelForwarding: (_) {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('ย้อนกลับ'));
+    await tester.pump();
+    expect(backCalls, 1);
+
+    await tester.tap(find.text('ปิดการโอนสาย'));
+    await tester.pumpAndSettle();
+    expect(find.text('วิธีปิดการโอนสาย'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('ย้อนกลับ'));
+    await tester.pumpAndSettle();
+    expect(find.text('เปิดการโอนสายอยู่'), findsOneWidget);
+    expect(backCalls, 1);
+  });
+
   for (final brightness in Brightness.values) {
     for (final state in ForwardingState.values) {
       testWidgets('E4-06 ($state, $brightness) fits width 320 at 200% text scale and meets guidelines', (

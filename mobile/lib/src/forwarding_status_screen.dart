@@ -19,6 +19,7 @@ class ForwardingStatusScreen extends StatefulWidget {
     required this.onRunTest,
     required this.onCopyCancelCode,
     required this.onOpenCancelForwarding,
+    this.onBack,
     this.testStatus = ForwardingTestStatus.idle,
     this.carrierLabel,
     this.maskedPhone,
@@ -34,6 +35,7 @@ class ForwardingStatusScreen extends StatefulWidget {
   final VoidCallback onRunTest;
   final ValueChanged<String> onCopyCancelCode;
   final ValueChanged<String> onOpenCancelForwarding;
+  final VoidCallback? onBack;
   final bool initialShowDisableGuide;
 
   @override
@@ -67,6 +69,16 @@ class _ForwardingStatusScreenState extends State<ForwardingStatusScreen> {
           if (!didPop) setState(() => _showDisableGuide = false);
         },
         child: ScreenPage(
+          appBar: AppBar(
+            backgroundColor: colors.background,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            leading: IconButton(
+              tooltip: 'ย้อนกลับ',
+              icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+              onPressed: () => setState(() => _showDisableGuide = false),
+            ),
+          ),
           actions: [
             PrimaryButton(
               label: 'ปิดการโอนสาย',
@@ -159,6 +171,18 @@ class _ForwardingStatusScreenState extends State<ForwardingStatusScreen> {
     };
 
     return ScreenPage(
+      appBar: widget.onBack == null
+          ? null
+          : AppBar(
+              backgroundColor: colors.background,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                tooltip: 'ย้อนกลับ',
+                icon: Icon(LucideIcons.arrowLeft, color: colors.action),
+                onPressed: widget.onBack,
+              ),
+            ),
       actions: [
         testButton,
         // Always accessible in every state including testing and unavailable.
