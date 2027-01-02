@@ -12,6 +12,15 @@ enum CallPhase { idle, incoming, connecting, talking, helping }
 
 enum CallNotice { microphone, failed, ended, lost, moved }
 
+/// What the screen after a call for help shows. Kept in memory only (docs/adr/0004-do-not-keep-call-history.md).
+class EndedCall {
+  const EndedCall({this.callerPhone, this.tactics = const [], this.contactName});
+
+  final String? callerPhone;
+  final List<String> tactics;
+  final String? contactName;
+}
+
 /// Owns the one call on screen. It polls because push is not built yet.
 class CallController extends ChangeNotifier {
   CallController(
@@ -67,6 +76,14 @@ class CallController extends ChangeNotifier {
   /// The request for help, from the moment the user leaves the caller. Null while the backend has not answered.
   Help? help;
 
+  /// The call that ended after the user asked for help, until the user leaves its screen. Null after other calls.
+  EndedCall? ended;
+
+  void dismissEnded() {
+    ended = null;
+    _changed();
+  }
+
   /// The last request may or may not have reached the backend.
   bool helpUnreachable = false;
   String? _helpKey;
@@ -106,6 +123,7 @@ class CallController extends ChangeNotifier {
     homeContacts = null;
     homeContactsError = false;
     contacts = const [];
+    ended = null;
     _changed();
   }
 
@@ -213,6 +231,7 @@ class CallController extends ChangeNotifier {
     if (phase != CallPhase.incoming || target == null) return;
     phase = CallPhase.connecting;
     notice = null;
+    ended = null;
     muted = speaker = weak = false;
     _changed();
     try {
@@ -278,12 +297,13 @@ class CallController extends ChangeNotifier {
     }
   }
 
-  /// The user taps a hotline. A phone that cannot open its dialer leaves the number on screen to dial by hand.
-  Future<void> callHotline(String number) async {
+  /// The user taps a hotline. False when the phone cannot open its dialer, so the user must dial by hand.
+  Future<bool> callHotline(String number) async {
     try {
       await dialer.dial(number);
+      return true;
     } catch (_) {
-      // The number stays on screen.
+      return false;
     }
   }
 
@@ -511,6 +531,9 @@ class CallController extends ChangeNotifier {
 
   void _finish(Call target, CallNotice? reason) {
     if (call?.id != target.id) return;
+    if (phase == CallPhase.helping) {
+      ended = EndedCall(callerPhone: call?.callerPhone, tactics: tactics, contactName: contactName);
+    }
     _closeRoom();
     _bestEffort(_background.release());
     _clearWarning();

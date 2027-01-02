@@ -24,11 +24,17 @@ class FirstContactScreen extends StatefulWidget {
     required this.onSave,
     required this.onSkip,
     this.initialShowSkipWarning = false,
+    this.saving = false,
+    this.error,
   });
 
   final ValueChanged<FirstContactDraft> onSave;
   final VoidCallback onSkip;
   final bool initialShowSkipWarning;
+  final bool saving;
+
+  /// Why the last save failed.
+  final String? error;
 
   @override
   State<FirstContactScreen> createState() => _FirstContactScreenState();
@@ -36,6 +42,7 @@ class FirstContactScreen extends StatefulWidget {
 
 class _FirstContactScreenState extends State<FirstContactScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _errorKey = GlobalKey();
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _relation = TextEditingController();
@@ -45,6 +52,15 @@ class _FirstContactScreenState extends State<FirstContactScreen> {
   void initState() {
     super.initState();
     _showSkipWarning = widget.initialShowSkipWarning;
+  }
+
+  @override
+  void didUpdateWidget(covariant FirstContactScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.error == null || widget.error == oldWidget.error) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_errorKey.currentContext case final shown?) Scrollable.ensureVisible(shown);
+    });
   }
 
   @override
@@ -122,12 +138,34 @@ class _FirstContactScreenState extends State<FirstContactScreen> {
 
     return ScreenPage(
       actions: [
-        PrimaryButton(label: 'เพิ่มคนที่ไว้ใจ', icon: LucideIcons.userPlus, onPressed: _submit),
-        QuietTextButton(label: 'ข้ามไปก่อน', onPressed: () => setState(() => _showSkipWarning = true)),
+        PrimaryButton(
+          label: widget.saving ? 'กำลังบันทึก...' : 'เพิ่มคนที่ไว้ใจ',
+          icon: LucideIcons.userPlus,
+          loading: widget.saving,
+          onPressed: widget.saving ? null : _submit,
+        ),
+        QuietTextButton(
+          label: 'ข้ามไปก่อน',
+          onPressed: widget.saving ? null : () => setState(() => _showSkipWarning = true),
+        ),
       ],
       children: [
         Semantics(header: true, child: Text('เพิ่มคนที่ไว้ใจคนแรก', style: text.headlineLarge)),
         Text('เมื่อสายดูน่าสงสัย คุณจะกดออกจากสายและโทรหาคนนี้ได้ทันที', style: text.bodyLarge),
+        if (widget.error case final error?)
+          Semantics(
+            key: _errorKey,
+            liveRegion: true,
+            child: Row(
+              spacing: 10,
+              children: [
+                Icon(LucideIcons.circleAlert, color: colors.critical),
+                Expanded(
+                  child: Text(error, style: text.bodyLarge?.copyWith(color: colors.critical)),
+                ),
+              ],
+            ),
+          ),
         Form(
           key: _formKey,
           child: Column(

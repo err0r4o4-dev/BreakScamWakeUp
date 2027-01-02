@@ -5,7 +5,8 @@ import 'screen_parts.dart';
 import 'theme.dart';
 
 /// Permission status supplied by the caller (no real OS permission requests).
-enum PermissionStatusView { notGranted, granted, denied }
+/// [unknown] means that nobody checked, so the screens must not say either way.
+enum PermissionStatusView { notGranted, granted, denied, unknown }
 
 /// Values of the 3 separate consent checkboxes in A4-01.
 class ConsentChoices {
@@ -241,11 +242,12 @@ class _PermissionsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final micDenied = microphoneStatus == PermissionStatusView.denied;
-    final micGranted = microphoneStatus == PermissionStatusView.granted;
+    final canGoOn =
+        microphoneStatus == PermissionStatusView.granted || microphoneStatus == PermissionStatusView.unknown;
 
     return ScreenPage(
       actions: [
-        if (micGranted) PrimaryButton(label: 'ถัดไป', icon: LucideIcons.arrowRight, onPressed: onNext),
+        if (canGoOn) PrimaryButton(label: 'ถัดไป', icon: LucideIcons.arrowRight, onPressed: onNext),
         if (micDenied)
           PrimaryButton(label: 'ไปตั้งค่าเครื่อง', icon: LucideIcons.settings, onPressed: onOpenSettings),
         QuietTextButton(label: 'ทำทีหลัง', onPressed: onDoLater),
@@ -262,6 +264,7 @@ class _PermissionsView extends StatelessWidget {
           detail: 'ใช้สำหรับคุยโทรศัพท์ในแอป',
           status: microphoneStatus,
           deniedImpact: 'ถ้าไม่อนุญาต คุณจะยังรับสายและพูดคุยในแอปไม่ได้',
+          unknownNote: 'แอปจะขอสิทธิ์นี้เมื่อคุณรับสายครั้งแรก',
           onRequest: onRequestMicrophone,
           onOpenSettings: onOpenSettings,
         ),
@@ -271,6 +274,7 @@ class _PermissionsView extends StatelessWidget {
           detail: 'เพื่อให้เครื่องแจ้งเตือนเมื่อมีสายเข้าหรือพบความเสี่ยง',
           status: notificationsStatus,
           deniedImpact: 'ถ้าไม่อนุญาต อาจไม่เห็นสายเรียกเข้าหรือคำเตือนทันที',
+          unknownNote: 'แอปขอสิทธิ์นี้ตอนเปิดแอป ดูได้ในตั้งค่าเครื่อง',
           onRequest: onRequestNotifications,
           onOpenSettings: onOpenSettings,
         ),
@@ -280,6 +284,7 @@ class _PermissionsView extends StatelessWidget {
           detail: 'เพื่อช่วยแสดงชื่อคนที่คุณรู้จักเมื่อมีสายเข้า',
           status: contactsStatus,
           deniedImpact: 'ยังใช้งานต่อได้ แต่จะเห็นเฉพาะเบอร์โทรเมื่อมีสายเข้า',
+          unknownNote: 'เวอร์ชันนี้ยังไม่ใช้รายชื่อในเครื่อง',
           onRequest: onRequestContacts,
           onOpenSettings: onOpenSettings,
         ),
@@ -296,6 +301,7 @@ class _PermissionCard extends StatelessWidget {
     required this.detail,
     required this.status,
     required this.deniedImpact,
+    required this.unknownNote,
     required this.onRequest,
     required this.onOpenSettings,
   });
@@ -305,6 +311,7 @@ class _PermissionCard extends StatelessWidget {
   final String detail;
   final PermissionStatusView status;
   final String deniedImpact;
+  final String unknownNote;
   final VoidCallback onRequest;
   final VoidCallback onOpenSettings;
 
@@ -322,6 +329,7 @@ class _PermissionCard extends StatelessWidget {
       ),
       PermissionStatusView.granted => (LucideIcons.circleCheck, 'อนุญาตแล้ว', colors.safe, colors.safeFill),
       PermissionStatusView.denied => (LucideIcons.circleX, 'ถูกปฏิเสธ', colors.high, colors.highFill),
+      PermissionStatusView.unknown => (LucideIcons.info, unknownNote, colors.action, colors.info),
     };
 
     return Container(

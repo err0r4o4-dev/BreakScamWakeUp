@@ -19,6 +19,11 @@ String get _resolvedApiUrl {
   return 'http://127.0.0.1:8080';
 }
 
+/// Decodes the logo, which the splash and the home screen show first.
+Future<void> _loadLogos(BuildContext context) => Future.wait([
+  for (final name in ['logo', 'logo_dark']) precacheImage(AssetImage('assets/images/$name.png'), context),
+]);
+
 const _userToken = String.fromEnvironment('DEV_USER_TOKEN');
 
 void main() {
@@ -29,7 +34,8 @@ void main() {
   final base = Uri.parse(_resolvedApiUrl);
   if (_userToken.isNotEmpty) {
     final api = HttpCallApi(base, _userToken);
-    runApp(CallApp(CallController(api, openLiveKitRoom, const AndroidBackgroundCall())..start()));
+    final controller = CallController(api, openLiveKitRoom, const AndroidBackgroundCall())..start();
+    runApp(CallApp(controller, startup: _loadLogos));
     return;
   }
 
@@ -42,5 +48,5 @@ void main() {
     onUnauthorized: () => session.refreshSession(inCall: controller.phase != CallPhase.idle),
   );
   controller = CallController(api, openLiveKitRoom, const AndroidBackgroundCall());
-  runApp(CallApp(controller, authApi: authApi, session: session));
+  runApp(CallApp(controller, authApi: authApi, session: session, onboarding: true, startup: _loadLogos));
 }
