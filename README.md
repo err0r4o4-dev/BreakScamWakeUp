@@ -23,7 +23,7 @@
 - **มี:** รับสายในแอป วิเคราะห์สายสด เตือนตามระดับความเสี่ยง และโทรหาคนที่ไว้ใจ
 - **ไม่มี:** LINE, Messenger, WhatsApp, วิดีโอ, การเก็บไฟล์เสียง และการโทรหาตำรวจอัตโนมัติ
 
-## เทคโนโลยีที่วางแผนไว้
+## เทคโนโลยี
 
 | ส่วน | เทคโนโลยี | สถานะ |
 |---|---|---|
@@ -34,33 +34,110 @@
 | AI worker | Python + LiveKit Agents | ยืนยันแล้ว |
 | ถอดเสียง | Deepgram Nova-3 | ยืนยันเป็นตัวเริ่มต้น รอทดสอบเสียงไทย |
 | วิเคราะห์ | combo `LLM-Model` ผ่าน 9router | ยืนยันเป็นตัวเริ่มต้นสำหรับพัฒนา ยังไม่เลือกผู้ให้บริการสำหรับใช้จริง |
-| Data | PostgreSQL, Redis | เสนอ |
+| ฐานข้อมูล | PostgreSQL 18 | ใช้ในการพัฒนาแล้ว เก็บบัญชี, session และคนที่ไว้ใจ |
+| Cache | Redis | ใช้จำกัดจำนวนคำขอในการพัฒนาแล้ว ยังไม่ยืนยันสำหรับใช้จริง |
 | OTP ทาง SMS | Twilio Verify | เลื่อนไว้ ใช้แบบจำลองไปก่อน |
 
-## รันในเครื่องด้วย Docker Compose
+## วิธีรันโปรเจกต์
 
-เปิด Docker Desktop ในโหมด Linux containers แล้วคัดลอก `.env.example` เป็น `.env` ที่โฟลเดอร์หลัก (git ignore แล้ว) ใส่ `LIVEKIT_API_KEY` และสุ่ม `LIVEKIT_API_SECRET` กับ `DEV_USER_TOKEN` ให้ยาวอย่างน้อย 32 ตัวอักษร เช่นด้วย `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))` จากนั้นรัน:
+รันด้วยวิธีนี้วิธีเดียว คำสั่งใช้ได้เหมือนกันใน PowerShell, CMD, Git Bash, macOS และ Linux
 
-```powershell
-docker compose up -d
+ต้องมี Docker, Flutter 3.50.3, JDK 17, Android SDK และ emulator หรือโทรศัพท์ที่เชื่อมด้วย USB ถ้าจะใช้ AI worker ต้องมี [uv](https://docs.astral.sh/uv/) ด้วย บน Windows ให้ใช้ Docker Desktop ในโหมด Linux containers
+
+### 1. เตรียม `.env` (ครั้งแรกเท่านั้น)
+
+คัดลอก `.env.example` เป็น `.env` ที่โฟลเดอร์หลัก (git ignore แล้ว) แล้วใส่ค่าเหล่านี้:
+
+| ตัวแปร | ค่า |
+|---|---|
+| `LIVEKIT_API_KEY` | ใช้ `devkey` ตามตัวอย่างได้ |
+| `LIVEKIT_API_SECRET`, `DEV_USER_TOKEN`, `JWT_SECRET` | สุ่มคนละค่า |
+| `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | สุ่มคนละค่า |
+| `PHONE_ENC_KEY`, `PHONE_HASH_KEY` | สุ่มคนละค่า |
+| `DATABASE_URL` | `postgres://breakscam:<POSTGRES_PASSWORD>@postgres:5432/breakscam?sslmode=disable` |
+| `REDIS_URL` | `redis://:<REDIS_PASSWORD>@redis:6379/0` |
+| `DEV_LOGIN_PHONE` | เบอร์สมมติสำหรับเข้าสู่ระบบ ขึ้นต้นด้วย `+66` ห้ามใช้เบอร์ของคนจริง |
+| `DEV_OTP_CODE` | ตัวเลขสมมติ 6 หลัก |
+
+แทน `<POSTGRES_PASSWORD>` และ `<REDIS_PASSWORD>` ด้วยค่าจริง ค่าที่ต้องสุ่มให้รันคำสั่งนี้ใหม่ทุกตัว:
+
+```text
+docker run --rm alpine:3.23 sh -c "head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; echo"
 ```
 
-Compose อ่าน `.env` ที่โฟลเดอร์หลักเอง และ build image ครั้งแรกให้ ถ้าแก้โค้ด backend ให้ใช้ `docker compose up --build -d`
+ตัวแปรอื่นอยู่ใน [backend/README.md](backend/README.md) และ [ai-worker/README.md](ai-worker/README.md)
 
-ตรวจสถานะด้วย `docker compose ps` และ `Invoke-RestMethod http://127.0.0.1:8080/readyz`
+### 2. เปิดระบบ
 
-สำหรับแอป ต้องมี Flutter 3.50.3, JDK 17, Android SDK และ emulator หรือโทรศัพท์ที่เชื่อมด้วย USB ดูชื่ออุปกรณ์จาก `adb devices` แล้วรันจาก PowerShell หน้าต่างเดิม:
+รันจากโฟลเดอร์หลัก:
 
-```powershell
+```text
+docker compose up --build -d
+```
+
+คำสั่งนี้เปิด PostgreSQL, Redis, LiveKit และ backend พร้อมรัน migration ให้ ใช้คำสั่งเดิมซ้ำเมื่อแก้โค้ด backend หรือ `.env` ตรวจสถานะด้วย `docker compose ps` ซึ่ง `backend` ต้องขึ้น `healthy`
+
+### 3. เปิดแอป
+
+```text
 cd mobile
-$device = 'emulator-5554'
-foreach ($p in 8080, 7880, 7881) { adb -s $device reverse tcp:$p tcp:$p }
-flutter run -d $device "--dart-define=DEV_USER_TOKEN=$env:DEV_USER_TOKEN"
+adb reverse tcp:8080 tcp:8080
+adb reverse tcp:7880 tcp:7880
+adb reverse tcp:7881 tcp:7881
+flutter run --dart-define=API_URL=http://127.0.0.1:8080
 ```
 
-วิธีทดสอบสายเข้าและญาติจำลองอยู่ใน [mobile/README.md](mobile/README.md) เมื่อเลิกใช้งานให้หยุด Flutter แล้วกลับมาที่โฟลเดอร์หลักและรัน `docker compose down`
+เข้าสู่ระบบด้วย `DEV_LOGIN_PHONE` และ `DEV_OTP_CODE` วิธีทดสอบสายเข้าและญาติจำลองด้วยหลายเครื่องอยู่ใน [mobile/README.md](mobile/README.md)
 
-หากต้องการรัน integration tests เดิม ให้หยุด Compose ที่โฟลเดอร์หลักก่อน แล้วใช้ LiveKit ใน `infra/compose.yaml` ตาม [backend/README.md](backend/README.md)
+### 4. เปิด AI worker (เมื่อต้องการทดสอบการวิเคราะห์)
+
+ใส่ `DEEPGRAM_API_KEY` และ `NINEROUTER_API_KEY` ใน `.env` แล้วรันจากโฟลเดอร์หลักในหน้าต่างใหม่:
+
+```text
+cd ai-worker
+uv run --env-file ../.env python -m worker.main
+```
+
+เมื่อกดเริ่มวิเคราะห์ในแอป จะใช้เครดิต Deepgram และโควตา 9router จึงให้ใช้บทพูดที่แต่งขึ้นเท่านั้น
+
+### หยุดระบบ
+
+หยุดแอปและ worker ด้วย `Ctrl+C` แล้วรันจากโฟลเดอร์หลัก:
+
+```text
+docker compose down
+```
+
+ข้อมูลใน PostgreSQL จะยังอยู่ จึงต้องใช้ `POSTGRES_PASSWORD`, `PHONE_ENC_KEY` และ `PHONE_HASH_KEY` ค่าเดิมในครั้งต่อไป
+
+## วิธีทดสอบ
+
+เทสต์ชุดนี้ไม่ต้องเปิดระบบ และไม่ใช้เครดิตหรือโควตา แต่ละชุดเริ่มจากโฟลเดอร์หลัก
+
+Backend:
+
+```text
+cd backend
+go vet ./...
+go test ./...
+```
+
+แอป:
+
+```text
+cd mobile
+flutter analyze
+flutter test
+```
+
+AI worker:
+
+```text
+cd ai-worker
+uv run python -m unittest discover -s tests -t .
+```
+
+Integration test ต้องใช้ LiveKit ดูวิธีใน [backend/README.md](backend/README.md#integration-test)
 
 ## เอกสาร
 
@@ -76,8 +153,9 @@ flutter run -d $device "--dart-define=DEV_USER_TOKEN=$env:DEV_USER_TOKEN"
 | [docs/PLANS.md](docs/PLANS.md) | แผนพัฒนา |
 | [ai-worker/benchmark/README.md](ai-worker/benchmark/README.md) | ชุดบทสนทนาจำลองและวิธีวัดผล |
 | [docs/adr/](docs/adr/) | เหตุผลของการตัดสินใจหลัก |
-| [backend/README.md](backend/README.md) | วิธีรันและทดสอบ backend |
-| [ai-worker/README.md](ai-worker/README.md) | วิธีรันและทดสอบ AI worker |
-| [mobile/README.md](mobile/README.md) | วิธีรันและทดสอบแอป |
+| [backend/README.md](backend/README.md) | ตัวแปร, เอกสาร API และการทดสอบ backend |
+| [ai-worker/README.md](ai-worker/README.md) | ตัวแปรและการทดสอบ AI worker |
+| [mobile/README.md](mobile/README.md) | การทดสอบแอปและการจำลองสายด้วยหลายเครื่อง |
+| [infra/vm/README.md](infra/vm/README.md) | วิธี deploy บน VM ของทีมพัฒนา |
 | [TODO.md](TODO.md) | งานปัจจุบัน |
 

@@ -6,13 +6,7 @@
 
 ## รันในเครื่อง
 
-ต้องมี [uv](https://docs.astral.sh/uv/) ซึ่งจะเตรียม Python 3.12 ให้ เปิด LiveKit และ API ตาม [backend/README.md](../backend/README.md) ก่อน แล้วเปิดหน้าต่างใหม่จากหน้าต่างเดิมเพื่อให้ได้ค่าลับชุดเดียวกัน
-
-```powershell
-cd ai-worker
-uv sync
-uv run python -m worker.main
-```
+ดู[วิธีรันโปรเจกต์](../README.md#วิธีรันโปรเจกต์) ที่โฟลเดอร์หลัก ใช้วิธีนั้นวิธีเดียว [uv](https://docs.astral.sh/uv/) จะเตรียม Python 3.12 และ dependency ให้เอง
 
 เมื่อกด "เริ่มวิเคราะห์" ในแอป เสียงทั้งสองฝั่งจะถูกส่งไป Deepgram (ใช้เครดิต) และข้อความไป 9router (ใช้โควตา) ไม่เกินหนึ่งคำขอพร้อมกันต่อสาย และห่างกันอย่างน้อย 3 วินาที จึงให้ใช้บทพูดที่แต่งขึ้นเท่านั้น
 
@@ -25,7 +19,7 @@ uv run python -m worker.main
 | `NINEROUTER_BASE_URL` | ค่าเริ่มต้น `http://localhost:20128/v1` รับเฉพาะเครื่องนี้ |
 | `SCAM_MODEL` | ค่าเริ่มต้น `LLM-Model` |
 | `LIVEKIT_URL` | ค่าเริ่มต้น `ws://127.0.0.1:7880` |
-| `API_URL` | ค่าเริ่มต้น `http://127.0.0.1:8080` ถ้าเป็นเครื่องอื่นต้องใช้ https |
+| `API_URL` | `http://127.0.0.1:8080` ตาม `.env.example` ห้ามเว้นว่างไว้ ถ้าเป็นเครื่องอื่นต้องใช้ https |
 
 ## ทดสอบ
 
@@ -35,15 +29,15 @@ uv run python -m unittest discover -s tests -t .
 
 เช็กโควตาหรือยอดเหลือของ Deepgram และ 9router (อ่านจาก environment ไม่ส่งเสียงหรือเรียกโมเดล ค่าที่ไม่ทราบจะแสดง "ไม่ทราบ"):
 
-```powershell
-uv run python -m worker.quota
+```text
+uv run --env-file ../.env python -m worker.quota
 ```
 
 อ้างอิงเอกสารทางการ:
 - Deepgram Project & Balances API: <https://developers.deepgram.com/reference/manage/projects/list> และ <https://developers.deepgram.com/reference/manage/billing/list-balances> (คืนยอดเงินคงเหลือ แต่ไม่คืน rate limit หรือเวลารีเซ็ต)
 - 9router (OpenAI-compatible local proxy): <https://github.com/decolua/9router> (ตรวจสอบผ่าน `GET /v1/models` และ header หากมี หรือดูที่หน้า dashboard `http://localhost:20128`)
 
-เทสต์ครบวงจรใช้ LiveKit จริง, API จริง และผู้ให้บริการจำลอง ต้องเปิด LiveKit ไว้ ใช้ค่าลับชุดเดียวกัน และปิด `cmd/api` ก่อน ใช้เวลาราว 1 นาที:
+เทสต์ครบวงจรใช้ LiveKit จริง, API จริง และผู้ให้บริการจำลอง ให้เตรียมตามหัวข้อ Integration test ใน [backend/README.md](../backend/README.md#integration-test) แล้วรันจากโฟลเดอร์ `ai-worker` ในหน้าต่างเดียวกันแทนคำสั่ง `go test` ใช้เวลาราว 1 นาที:
 
 ```powershell
 uv run python -m unittest integration.test_call

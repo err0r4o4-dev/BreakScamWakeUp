@@ -225,7 +225,12 @@ void main() {
 
   group('LoginScreen (A3)', () {
     testWidgets('shows login without polling, then signs in and enters home', (tester) async {
-      final authApi = _FakeAuthApi();
+      final authApi = _FakeAuthApi()
+        // CallApp uses the real clock, so the code must expire after the real time.
+        ..challenge = OtpChallenge(
+          challengeId: 'ch-1',
+          expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+        );
       final callApi = FakeApi();
       late CallController controller;
       final session = AuthSession(authApi, onSignedOut: () => controller.stop());
